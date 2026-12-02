@@ -1,0 +1,80 @@
+// USDA FoodData Central SR Legacy (April 2018). Values per 100 g edible portion:
+// [kcal, protein g, carbohydrate g, fat g]. Comments are FDC record IDs.
+const per100g = {
+  carrot: [41, 0.93, 9.58, 0.24], // 170393
+  luffa: [20, 1.2, 4.35, 0.2], // 168414
+  ribs: [277, 15.47, 0, 23.4], // 167853
+  egg: [143, 12.56, 0.72, 9.51], // 171287
+  tomato: [18, 0.88, 3.89, 0.2], // 170457
+  potato: [77, 2.05, 17.49, 0.09], // 170026
+  cucumber: [15, 0.65, 3.63, 0.11], // 168409
+  tofu: [144, 17.27, 2.78, 8.72], // 172475
+  greens: [13, 1.5, 2.18, 0.2], // 170390
+  corn: [86, 3.27, 18.7, 1.35], // 169998
+  chicken: [120, 22.5, 0, 2.62], // 171077
+  broccoli: [34, 2.82, 6.64, 0.37], // 170379
+  oil: [884, 0, 0, 100], // 172336
+  soy: [53, 8.14, 4.93, 0.57], // 174277
+  vinegar: [21, 0, 0.93, 0], // 173469
+  fish: [97, 17.73, 0, 2.33], // 171948, striped bass as a reference
+  ginger: [80, 1.82, 17.77, 0.75], // 169231
+  lotus: [74, 2.6, 17.23, 0.1], // 169250
+  edamame: [109, 11.22, 7.61, 4.73], // 168410
+  rice: [365, 7.13, 79.95, 0.66], // 169756
+};
+
+const ingredientDataUrl = 'https://fdc.nal.usda.gov/download-datasets/';
+const packaged = {
+  dumpling: {
+    perItem: [176 / 6, 10 / 6, 23 / 6, 5 / 6],
+    note: '按每个约 19 克的猪肉鸡肉水饺估算。',
+    url: 'https://www.ajinomoto.com.ph/product/ajinomoto-gyoza-japanese-style-dumpling-pork-chicken/',
+  },
+  tangyuan: {
+    perItem: [60, 1, 10, 2.25],
+    note: '按每个约 20 克的黑芝麻汤圆估算。',
+    url: 'https://www.weichuanusa.com/products/groceries/snacks-beverages/classic-rice-ball-with-black-sesame/',
+  },
+  zongzi: {
+    perItem: [1081 / 4.184, 6.8, 40.3, 7.8],
+    note: '按每个可食部分约 100 克的肉粽估算。',
+    url: 'https://www.woolworths.com.au/shop/productdetails/804487/wufangzhai-rice-dumpling-with-pork',
+  },
+};
+const gramsPerItem = { carrot: 61, luffa: 178, egg: 50, tomato: 123, potato: 213, cucumber: 301, corn: 102 };
+const seasoningGramsForTwo = { oil: 10, soy: 10, vinegar: 5 };
+const edibleFraction = { ribs: 0.6, fish: 0.6 };
+
+function rounded([kcal, protein, carbs, fat], factor) {
+  const grams = (value) => Math.round(value * factor * 10) / 10;
+  return { kcal: Math.round(kcal * factor), protein: grams(protein), carbs: grams(carbs), fat: grams(fat) };
+}
+
+export function estimateNutrition(items, baseServings, servings = baseServings) {
+  const sum = [0, 0, 0, 0];
+  const assumptions = [];
+  let source = { label: 'USDA FoodData Central', url: ingredientDataUrl };
+  for (const { id, qty, unit, utility } of items) {
+    if (utility || id === 'salt') continue;
+    const product = packaged[id];
+    if (product) {
+      product.perItem.forEach((value, index) => { sum[index] += value * qty; });
+      assumptions.push(product.note);
+      source = { label: '包装营养资料', url: product.url };
+      continue;
+    }
+    const data = per100g[id];
+    if (!data) return null;
+    const grams = qty === null
+      ? seasoningGramsForTwo[id] * baseServings / 2
+      : unit === '克' ? qty * (edibleFraction[id] ?? 1) : qty * gramsPerItem[id];
+    if (!Number.isFinite(grams)) return null;
+    data.forEach((value, index) => { sum[index] += value * grams / 100; });
+  }
+  const ratio = servings / baseServings;
+  if (items.some(({ id }) => id === 'oil')) assumptions.push(`按用油 ${10 * servings / 2} 克计。`);
+  if (items.some(({ id }) => id === 'ribs' || id === 'fish')) assumptions.push('带骨食材按约六成可食部分计算。');
+  if (items.some(({ id }) => Object.hasOwn(packaged, id))) assumptions.push('实际数值请参考手头的包装。');
+  else assumptions.push('食材大小、用油量和实际吃下的份量会影响结果。');
+  return { perServing: rounded(sum, 1 / baseServings), total: rounded(sum, ratio), assumptions, source };
+}
