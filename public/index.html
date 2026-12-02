@@ -29,16 +29,29 @@
     </div>
   </nav>
   <details class="sprite" id="sprite" hidden>
-    <summary aria-label="小精灵快捷提问">
+    <summary aria-label="打开小精灵对话">
       <img src="./media/kitchen-sprite.png" width="56" height="56" alt="" draggable="false">
     </summary>
-    <div class="quick-panel">
-      <p>想问点什么？</p>
-      <button type="button" data-quick="ask">问做饭问题</button>
-      <button type="button" data-quick="pantry">用现有食材搭菜</button>
-      <button type="button" data-quick="fast">推荐快手菜</button>
-      <button type="button" data-quick="festival">推荐节日菜单</button>
-    </div>
+    <section class="sprite-panel" aria-labelledby="sprite-title">
+      <header class="sprite-header">
+        <h2 id="sprite-title" tabindex="-1">和小精灵聊做饭</h2>
+        <button class="sprite-dismiss" type="button" aria-label="关闭小精灵对话">
+          <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </button>
+      </header>
+      <div class="sprite-log" id="sprite-log" role="log" aria-label="对话记录">
+        <p class="sprite-greeting">你可以问一道菜怎么做，也可以告诉我手头有什么食材。</p>
+      </div>
+      <div class="sprite-prompts" aria-label="试试这样问">
+        <button class="example" type="button" data-quick="fast">推荐快手菜</button>
+        <button class="example" type="button" data-quick="festival">推荐节日菜单</button>
+      </div>
+      <form id="sprite-form" class="sprite-form">
+        <label class="sr-only" for="sprite-question">给小精灵发消息</label>
+        <input id="sprite-question" name="message" maxlength="600" required placeholder="比如：番茄炒蛋开多大火？" enterkeyhint="send">
+        <button class="btn" type="submit">发送</button>
+      </form>
+    </section>
   </details>
   <div id="saved-status" class="sr-only" role="status"></div>
 </body>

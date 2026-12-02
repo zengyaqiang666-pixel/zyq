@@ -59,8 +59,6 @@ let session = load('session', null);
 let shareDraft = null;
 let timerInterval;
 let favorites = readFavorites();
-let pendingQuick = null;
-let spriteChat = false;
 
 const route = () => location.hash.slice(1) || 'home';
 
@@ -138,9 +136,8 @@ function updateResume() {
 
 function photoFrame(recipe, className, eager = false) {
   if (!recipe.photo) return '';
-  const label = recipe.photo.illustration ? '成品示意' : '成品参考';
   return `<div class="dish-photo ${className}"><img src="${escape(mediaURL(recipe.photo.src))}"
-    alt="${escape(`${label}：${recipe.title}${recipe.photo.note ? `，${recipe.photo.note}` : ''}`)}" ${eager ? '' : 'loading="lazy"'} decoding="async"></div>`;
+    alt="${escape(`成品实拍：${recipe.title}${recipe.photo.note ? `，${recipe.photo.note}` : ''}`)}" ${eager ? '' : 'loading="lazy"'} decoding="async"></div>`;
 }
 
 function sourceLabels(recipe) {
@@ -249,7 +246,6 @@ function updateChat() {
   document.querySelector('#reset')?.addEventListener('click', () => {
     agentState = {};
     turns = [];
-    spriteChat = false;
     promptDraft = '';
     document.querySelector('#question').value = '';
     updateChat();
@@ -266,21 +262,14 @@ async function ask(raw) {
   promptDraft = '';
   const question = document.querySelector('#question');
   if (question) question.value = '';
-  const mode = spriteChat ? 'sprite' : 'local';
-  const history = mode === 'sprite'
-    ? turns.filter((turn) => turn.mode === 'sprite' && turn.reply?.deepseek?.status === 'ok')
-      .slice(-3).flatMap(({ text, reply }) => [
-        { role: 'user', content: text },
-        { role: 'assistant', content: [reply.message, reply.deepseek.message].filter(Boolean).join('\n') },
-      ])
-    : [];
+  const mode = 'local';
   const turn = { text, mode };
   turns.push(turn);
   if (turns.length > 8) turns.shift();
   updateChat();
   document.querySelector('.turn:last-of-type')?.scrollIntoView({ block: 'nearest' });
   try {
-    turn.reply = await api('/api/agent', { text, state: agentState, mode, history });
+    turn.reply = await api('/api/agent', { text, state: agentState, mode });
     agentState = turn.reply.state || {};
   } catch (error) {
     turn.error = error.message;
@@ -293,25 +282,88 @@ async function ask(raw) {
   }
 }
 
-function performQuickAction(action) {
-  spriteChat = true;
-  if (action === 'pantry' || action === 'ask') {
-    const question = document.querySelector('#question');
-    if (action === 'pantry' && !question.value.trim()) {
-      question.value = '我家有';
-      promptDraft = question.value;
+function setupSpriteChat(sprite, handle) {
+  const log = sprite.querySelector('#sprite-log');
+  const form = sprite.querySelector('#sprite-form');
+  const input = form.elements.message;
+  const send = form.querySelector('button');
+  const shortcuts = [...sprite.querySelectorAll('[data-quick]')];
+  const history = [];
+  let state = {};
+  let waiting = false;
+
+  async function sendMessage(raw) {
+    const text = raw.trim();
+    if (!text || waiting) return;
+    waiting = true;
+    [send, ...shortcuts].forEach((button) => { button.disabled = true; });
+    input.value = '';
+    const message = document.createElement('p');
+    message.className = 'sprite-message';
+    message.textContent = text;
+    const answer = document.createElement('div');
+    answer.className = 'sprite-answer';
+    answer.innerHTML = status('小精灵正在查找…');
+    log.append(message, answer);
+    log.scrollTop = log.scrollHeight;
+    try {
+      const reply = await api('/api/agent', { text, state, mode: 'sprite', history: history.slice(-6) });
+      state = reply.state || {};
+      const modelText = reply.deepseek?.status === 'ok' ? reply.deepseek.message : '';
+      const responseText = [reply.message, modelText].filter(Boolean).join('\n\n');
+      history.push({ role: 'user', content: text }, { role: 'assistant', content: responseText });
+      if (history.length > 6) history.splice(0, history.length - 6);
+      const links = reply.recipes?.map((recipe) => ({ ...recipe, servings: state.servings || recipe.servings }))
+        ?? reply.options?.flatMap((option) => option.dishes.map((dish) => ({ ...dish, servings: option.servings })))
+        ?? [];
+      const unique = links.filter((recipe, index) => links.findIndex((entry) => entry.id === recipe.id) === index).slice(0, 4);
+      answer.innerHTML = `<p>${escape(responseText)}</p>
+        ${unique.length ? `<ul class="sprite-recipes">${unique.map((recipe) =>
+          `<li><a class="text-link" href="${recipeURL(recipe.id, recipe.servings)}">${escape(recipe.title)}</a></li>`).join('')}</ul>` : ''}
+        ${reply.festivalId ? `<a class="text-link" href="${festivalURL(reply.festivalId)}">看节日菜单</a>` : ''}`;
+    } catch (error) {
+      answer.innerHTML = status(error.message, true);
+      if (!input.value) input.value = text;
+    } finally {
+      waiting = false;
+      [send, ...shortcuts].forEach((button) => { button.disabled = false; });
+      log.scrollTop = log.scrollHeight;
     }
-    question.focus();
-    question.setSelectionRange(question.value.length, question.value.length);
-    return;
   }
-  ask(action === 'fast' ? '推荐几道快手菜' : '推荐最近的节日菜单');
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    sendMessage(input.value);
+  });
+  shortcuts.forEach((button) => button.addEventListener('click', () => {
+    sendMessage(button.dataset.quick === 'fast' ? '推荐几道快手菜' : '推荐最近的节日菜单');
+  }));
+  sprite.querySelector('.sprite-dismiss').addEventListener('click', () => {
+    sprite.open = false;
+    handle.focus({ preventScroll: true });
+  });
+  function fitVisibleViewport() {
+    const viewport = window.visualViewport;
+    if (!viewport || !sprite.open) return;
+    const panel = sprite.querySelector('.sprite-panel');
+    const keyboardInset = Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
+    panel.style.setProperty('--sprite-bottom', keyboardInset > 80 ? `${keyboardInset + 12}px` : '');
+    panel.style.setProperty('--sprite-height', keyboardInset > 80 ? `${Math.max(160, viewport.height - 24)}px` : '');
+  }
+  window.visualViewport?.addEventListener('resize', fitVisibleViewport);
+  window.visualViewport?.addEventListener('scroll', fitVisibleViewport);
+  sprite.addEventListener('toggle', () => {
+    if (sprite.open) {
+      fitVisibleViewport();
+      sprite.querySelector('#sprite-title').focus({ preventScroll: true });
+      log.scrollTop = log.scrollHeight;
+    }
+  });
 }
 
 function setupSprite() {
   const sprite = document.querySelector('#sprite');
   const handle = sprite.querySelector('summary');
-  const panel = sprite.querySelector('.quick-panel');
   const dock = document.querySelector('.dock');
   const inset = 12;
   let savedPosition = load('sprite-position', null);
@@ -326,23 +378,10 @@ function setupSprite() {
     };
   }
 
-  function layoutPanel() {
-    if (!sprite.open) return;
-    const rectangle = handle.getBoundingClientRect();
-    const panelLeft = clamp(rectangle.right - panel.offsetWidth, inset, document.documentElement.clientWidth - panel.offsetWidth - inset);
-    const above = rectangle.top - panel.offsetHeight - 8;
-    const below = rectangle.bottom + 8;
-    const maxTop = dock.getBoundingClientRect().top - panel.offsetHeight - inset;
-    const panelTop = clamp(above >= inset ? above : below, inset, maxTop);
-    panel.style.left = `${panelLeft - rectangle.left}px`;
-    panel.style.top = `${panelTop - rectangle.top}px`;
-  }
-
   function place(left, top) {
     const limits = bounds();
     sprite.style.left = `${clamp(left, inset, limits.right)}px`;
     sprite.style.top = `${clamp(top, inset, limits.bottom)}px`;
-    layoutPanel();
   }
 
   function restore() {
@@ -402,7 +441,6 @@ function setupSprite() {
     }
   });
 
-  sprite.addEventListener('toggle', layoutPanel);
   sprite.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && sprite.open) {
       sprite.open = false;
@@ -412,16 +450,7 @@ function setupSprite() {
   document.addEventListener('click', (event) => {
     if (sprite.open && !sprite.contains(event.target)) sprite.open = false;
   });
-  sprite.querySelectorAll('[data-quick]').forEach((button) => button.addEventListener('click', () => {
-    sprite.open = false;
-    handle.focus({ preventScroll: true });
-    if (currentRoute === 'home') performQuickAction(button.dataset.quick);
-    else {
-      pendingQuick = button.dataset.quick;
-      location.hash = '#home';
-    }
-  }));
-
+  setupSpriteChat(sprite, handle);
   sprite.hidden = false;
   restore();
   window.addEventListener('resize', restore);
@@ -445,9 +474,9 @@ function showHome(revision) {
         ${session && !session.done ? `<a class="example resume-inline" href="#cook/${encodeURIComponent(session.id)}">继续跟做 ↗</a>` : ''}
       </div>
     </div>
-    <a class="feature" href="${recipeURL('luffa-ribs')}">
-      <img src="${mediaURL('/media/luffa-ribs.webp')}" alt="丝瓜胡萝卜排骨汤成品示意" width="960" height="540" fetchpriority="high">
-      <div class="feature-label"><div><span class="feature-caption">跟做菜谱</span><h2>丝瓜胡萝卜排骨汤</h2></div><span class="feature-arrow" aria-hidden="true">↗</span></div>
+    <a class="feature" href="${recipeURL('tomato-egg')}">
+      <img src="${mediaURL('/media/tomato-egg.webp')}" alt="番茄炒蛋成品实拍" width="960" height="540" fetchpriority="high">
+      <div class="feature-label"><div><span class="feature-caption">跟做菜谱</span><h2>番茄炒蛋</h2></div><span class="feature-arrow" aria-hidden="true">↗</span></div>
     </a>
   </section>
   <section class="chat" id="chat" aria-label="与搭子对话" aria-live="polite" hidden></section>
@@ -465,14 +494,9 @@ function showHome(revision) {
     ask(button.dataset.example === 'pantry' ? example : '番茄炒蛋怎么做？');
   }));
   updateChat();
-  if (pendingQuick) {
-    const quick = pendingQuick;
-    pendingQuick = null;
-    performQuickAction(quick);
-  }
   api('/api/recipes').then(({ recipes }) => {
     if (revision !== routeRevision) return;
-    const selection = ['tomato-egg', 'fried-luffa', 'carrot-ribs'];
+    const selection = ['mapo-tofu', 'fried-luffa', 'lotus-ribs'];
     document.querySelector('#spotlight').innerHTML = selection.map((id) => tile(recipes.find((recipe) => recipe.id === id))).join('');
   }).catch((error) => {
     if (revision === routeRevision) document.querySelector('#spotlight').innerHTML = status(error.message, true);
@@ -629,8 +653,7 @@ function recipeReferences(recipe) {
 
 function imageCredit(recipe) {
   if (!recipe.photo) return '';
-  const { author, href, license, licenseHref, note, illustration } = recipe.photo;
-  if (illustration) return '<p class="photo-credit label-dim">成品示意图</p>';
+  const { author, href, license, licenseHref, note } = recipe.photo;
   const link = (label, url) => `<a class="text-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)}</a>`;
   const licenseText = licenseHref ? link(license, licenseHref) : escape(license);
   return `<p class="photo-credit label-dim">参考配图 ${link(author, href)} · ${licenseText} · 已调整尺寸或格式${note ? `。${escape(note)}` : ''}</p>`;
@@ -656,9 +679,8 @@ function nutritionPanel(recipe) {
 }
 
 function stepInstructions(step) {
-  const { image, title, heat, time, amounts = [] } = step;
+  const { heat, time, amounts = [] } = step;
   return `<div class="step-guidance">
-    ${image ? `<img class="step-image" src="${escape(mediaURL(image))}" width="720" height="432" alt="${escape(`${title}的步骤示意图`)}" loading="lazy" decoding="async">` : ''}
     <div class="step-directions">
       ${heat ? `<dl class="step-settings">
         <div><dt>火候</dt><dd>${escape(heat)}</dd></div>
@@ -825,12 +847,40 @@ function readPhoto(file) {
   });
 }
 
+async function showCreatorRecipes(revision) {
+  const section = document.querySelector('#creator-recipes');
+  try {
+    const { recipes } = await api('/api/recipes');
+    if (revision !== routeRevision) return;
+    const featured = ['tomato-egg', 'scallion-noodles', 'steamed-fish', 'fried-luffa', 'lotus-ribs', 'corn-ribs'];
+    const picks = featured.flatMap((id) => {
+      const recipe = recipes.find((entry) => entry.id === id);
+      const reference = recipe?.references?.[0];
+      return reference ? [{ recipe, reference }] : [];
+    });
+    if (!picks.length) return;
+    section.querySelector('.creator-list').innerHTML = picks.map(({ recipe, reference }) => `
+      <li>
+        <h3>${escape(reference.title)}</h3>
+        <p class="label-dim">${escape(reference.author)} · ${escape(reference.platform)}</p>
+        <div class="inline-actions">
+          <a class="text-link" href="${escape(reference.href)}" target="_blank" rel="noopener noreferrer">看博主原帖<span class="sr-only">，${escape(reference.title)}（新窗口）</span></a>
+          <a class="text-link" href="${recipeURL(recipe.id)}">看站内做法<span class="sr-only">，${escape(recipe.title)}</span></a>
+        </div>
+      </li>`).join('');
+    section.hidden = false;
+  } catch {
+    // Keep the main circle usable if the recipe catalog is temporarily unavailable.
+  }
+}
+
 function showCircle(params, revision) {
   const related = params.get('recipe') || '';
   const draft = shareDraft || { recipeId: related };
   const kinds = ['试做笔记', '创新菜', '求建议'];
   main.innerHTML = `<div class="circle-grid">
     <header class="page-heading"><h1 class="page-title">灶边小圈</h1><p>${pagesMode ? '这是小圈试用版。你写的笔记和评论会保存在当前浏览器。' : '分享自己做的菜，也可以聊聊哪一步想改。'}</p>${related ? '<a class="text-link" href="#circle">查看全部帖子</a>' : ''}</header>
+    ${related ? '' : '<section class="creator-section" id="creator-recipes" aria-labelledby="creator-title" hidden><h2 id="creator-title">博主做法</h2><ul class="creator-list"></ul></section>'}
     <section class="feed" id="feed" aria-label="小圈帖子">${status('正在载入帖子…')}</section>
     <section class="panel compose"><div class="panel-header"><h2>发布一篇笔记</h2></div>
       <form class="fields" id="post-form">
@@ -846,6 +896,7 @@ function showCircle(params, revision) {
   const form = document.querySelector('#post-form');
   const feed = document.querySelector('#feed');
   const feedback = document.querySelector('#post-status');
+  if (!related) showCreatorRecipes(revision);
   async function refresh(openId = '') {
     try {
       const { posts } = await api('/api/posts');
