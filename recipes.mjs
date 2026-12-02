@@ -172,9 +172,9 @@ export const recipes = [
     difficultyNote: difficulty[1],
     limits: [1, 6],
     servings: 2,
-    photo: { src: `/media/${recipe.id}.webp`, illustration: true },
+    photo: photos[recipe.id] ?? null,
     nutrition: estimateNutrition(items, 2),
-    references: [],
+    references: creatorPosts[recipe.id] ?? [],
   })),
 ];
 

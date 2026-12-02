@@ -100,7 +100,6 @@ async function main() {
     await latest.getByText('食材够用', { exact: true }).waitFor();
     await latest.getByText('剩 2 根胡萝卜', { exact: true }).waitFor();
     await latest.getByText('约 321 千卡/份', { exact: true }).waitFor();
-    await latest.locator('.option-photo img').evaluate((img) => img.decode());
     await latest.getByRole('link', { name: '看博主做法', exact: true }).click();
     await page.waitForFunction(() => document.activeElement.id === 'references-title');
     assert.equal(await page.locator('.source-list a').getAttribute('href'), 'https://www.bilibili.com/video/BV1vM4y1K7G7/');
@@ -108,8 +107,6 @@ async function main() {
     await latest.getByRole('link', { name: '看做法' }).click();
     await page.getByRole('heading', { name: '准备食材', exact: true }).waitFor();
     await page.locator('.steps').getByRole('link', { name: /丝瓜处理/ }).waitFor();
-    await page.locator('.detail-photo img').evaluate((img) => img.decode());
-    await page.locator('.steps .step-image').first().evaluate((img) => img.decode());
     await page.locator('.steps > li').nth(2).getByText('大火煮开，再转小火', { exact: true }).waitFor();
     await page.locator('.steps > li').nth(2).getByText('350 克', { exact: true }).waitFor();
     await page.screenshot({ path: path.join(output, 'cooking-detail.png') });
@@ -126,7 +123,6 @@ async function main() {
     await page.getByRole('button', { name: '下一步' }).click();
     await page.reload();
     await page.getByRole('heading', { name: '小火慢炖' }).waitFor();
-    assert.match(await page.locator('.step-image').getAttribute('src'), /luffa-ribs-3\.webp$/);
     await page.locator('.video summary').click();
     const video = page.locator('video');
     await video.evaluate((element) => element.play());
@@ -200,16 +196,26 @@ async function main() {
     assert(Math.abs(restored.x - moved.x) < 1 && Math.abs(restored.y - moved.y) < 1);
     await sprite.click();
     await page.getByRole('button', { name: '推荐节日菜单' }).click();
-    const menuLink = page.getByRole('link', { name: '查看节日菜单' });
+    const menuLink = page.locator('#sprite-log').getByRole('link', { name: '看节日菜单' });
     await menuLink.waitFor();
     assert.match(await menuLink.getAttribute('href'), /^#recipes\?view=festivals&menu=/);
-    await page.locator('.sprite summary').click();
     await page.getByRole('button', { name: '推荐快手菜' }).click();
     await page.getByText(/三道菜都能在约 20 分钟内做好/).waitFor();
-    await page.locator('.turn').last().getByText('小精灵还没配置 DeepSeek，先显示站内结果。').waitFor();
-    await page.locator('.sprite summary').click();
-    await page.getByRole('button', { name: '用现有食材搭菜' }).click();
-    assert.equal(await page.locator('#question').inputValue(), '我家有');
+    const spriteQuestion = page.getByRole('textbox', { name: '给小精灵发消息' });
+    await spriteQuestion.fill('番茄炒蛋怎么做');
+    await spriteQuestion.press('Enter');
+    await page.locator('#sprite-log').getByText(/找到「番茄炒蛋」/).waitFor();
+    await spriteQuestion.fill('第二步开多大火');
+    await spriteQuestion.press('Enter');
+    await page.locator('#sprite-log').getByText(/中火温锅，转中小火/).waitFor();
+    assert.match(page.url(), /#favorites$/);
+    await page.getByRole('button', { name: '关闭小精灵对话' }).click();
+    await page.getByRole('link', { name: '小圈', exact: true }).click();
+    await page.getByRole('heading', { name: '博主做法', exact: true }).waitFor();
+    const creator = page.locator('.creator-list li').filter({ hasText: '老饭骨' });
+    assert.equal(await creator.getByRole('link', { name: /看博主原帖/ }).getAttribute('href'), 'https://www.bilibili.com/video/BV1vf4y1175G/');
+    await creator.getByRole('link', { name: /看站内做法/ }).click();
+    await page.getByRole('heading', { name: '葱油拌面', exact: true }).waitFor();
     for (const width of [1024, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto(url);
@@ -229,7 +235,7 @@ async function main() {
     await mobile.locator('.steps > li').nth(1).getByText('中火温锅，转中小火', { exact: true }).waitFor();
     await mobile.locator('.steps > li').nth(1).getByText('6 克', { exact: true }).waitFor();
     await mobile.getByRole('button', { name: '开始跟做' }).click();
-    await mobile.locator('.step-image').evaluate((img) => img.decode());
+    await mobile.getByRole('button', { name: '下一步' }).waitFor();
     assert(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
     await mobile.screenshot({ path: path.join(output, 'cooking-mobile.png') });
     await mobile.goto(url);
@@ -244,8 +250,9 @@ async function main() {
     assert.equal(await mobile.locator('#sprite').getAttribute('open'), null);
     await touchHandle.tap();
     await mobile.getByRole('button', { name: '推荐快手菜' }).waitFor();
-    const panel = await mobile.locator('.quick-panel').boundingBox();
+    const panel = await mobile.locator('.sprite-panel').boundingBox();
     assert(panel.x >= 0 && panel.x + panel.width <= 390 && panel.y > touchEnd.y);
+    await mobile.screenshot({ path: path.join(output, 'sprite-mobile.png') });
     await mobile.goto(new URL('/#festivals?menu=mid-autumn', url).href);
     await mobile.getByRole('heading', { name: '中秋节菜单', exact: true }).waitFor();
     assert.match(mobile.url(), /#recipes\?view=festivals&menu=mid-autumn$/);

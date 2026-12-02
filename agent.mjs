@@ -1,5 +1,6 @@
-import { foods, recipes, scaled } from './recipes.mjs';
+import { byId, foods, recipes, scaled } from './recipes.mjs';
 import { matchFestival } from './festivals.mjs';
+import { detailedSteps } from './cooking-steps.mjs';
 
 const labels = Object.fromEntries(Object.entries(foods).map(([id, names]) => [id, names[0]]));
 const aliases = new Map(Object.entries(foods).flatMap(([id, names]) => names.map((name) => [name, id])));
@@ -163,6 +164,27 @@ export function runAgent(text, previous = {}) {
   const lookup = /怎么做|如何做|怎样做|的做法|菜谱|想学|教我做|怎么炒|怎么烧/.test(clean) && !/可以做什么|能做什么|想用|家里有/.test(clean);
   const direct = findRecipes(clean);
   const asksForAdvice = /太软|太咸|太淡|太硬|出水|不好吃|煮烂|改进|怎么调整|不入味|没味|鸡蛋.*老|排骨.*柴/.test(clean);
+  const asksAboutSteps = /火候|[大中小]火|多大火|煮多久|蒸多久|炒多久|炖多久|多长时间|要多久|第[一二三四五六1-6]步|多少克|食材用量/.test(clean);
+  const recipe = direct[0] || byId(previous.recipeId);
+  if (recipe && asksAboutSteps && !asksForAdvice && !previous.pending && !/家里有|可以做什么|能做什么/.test(clean)) {
+    const servings = Math.min(recipe.limits[1], Math.max(recipe.limits[0], Number(previous.servings) || 2));
+    const steps = detailedSteps(recipe, servings);
+    const stepNumber = clean.match(/第([一二三四五六1-6])步/)?.[1];
+    const index = stepNumber ? (Number(stepNumber) || '一二三四五六'.indexOf(stepNumber) + 1) - 1 : null;
+    let message;
+    if (index !== null) {
+      const step = steps[index];
+      message = step ? `${step.title}：${step.heat}，${step.time}。${step.text}`
+        : `「${recipe.title}」共有 ${steps.length} 步，你想问哪一步？`;
+    } else if (/多少克|食材用量/.test(clean)) {
+      const items = scaled(recipe, servings).filter((item) => !item.utility && item.qty !== null);
+      message = `「${recipe.title}」${servings} 人份用 ${items.map((item) => `${item.name} ${item.qty} ${item.unit}`).join('、')}。`;
+    } else {
+      message = `「${recipe.title}」的火候和时间：\n${steps.filter((step) => step.heat !== '不开火')
+        .map((step) => `${step.title}：${step.heat}，${step.time}。`).join('\n')}`;
+    }
+    return { kind: 'search', message, recipes: [recipe], state: { ...previous, recipeId: recipe.id } };
+  }
   if (!asksForAdvice && !(lookup && direct.length)) {
     const festival = matchFestival(clean);
     if (festival) return {
@@ -172,7 +194,7 @@ export function runAgent(text, previous = {}) {
   }
   if ((lookup || (direct[0]?.title === clean && !previous.pending)) && !/太软|太咸|太硬|改进|出水/.test(clean)) {
     return direct.length
-      ? { kind: 'search', message: `找到「${direct[0].title}」。点开可以核对用量并逐步跟做。`, recipes: direct.slice(0, 4), state: previous }
+      ? { kind: 'search', message: `找到「${direct[0].title}」。点开可以核对用量并逐步跟做。`, recipes: direct.slice(0, 4), state: { ...previous, recipeId: direct[0].id } }
       : { kind: 'search', message: '内置菜谱里暂时没找到这道菜。试试菜名简称，或输入主料查相关菜谱。', recipes: [], state: previous };
   }
   if (asksForAdvice) {
@@ -200,7 +222,7 @@ export function runAgent(text, previous = {}) {
   const active = Object.values(pantry).filter((item) => !item.excluded && !['salt', 'oil', 'soy', 'vinegar'].includes(item.id));
   const top = options[0];
   const pending = top?.uncertain[0]?.id ?? null;
-  const state = { pantry, servings, maxMinutes, pending };
+  const state = { pantry, servings, maxMinutes, pending, recipeId: top?.dishes[0]?.id ?? (newList ? undefined : previous.recipeId) };
   const message = !active.length ? '告诉我手头的食材和数量，例如「两颗番茄、三个鸡蛋」。有几个人吃，也可以一起说。'
     : !top ? '当前的菜谱没有匹配到这些食材和时间。补充一种主料，或放宽做饭时间再试试。'
       : pending ? `先给你列出能搭配的做法。${labels[pending]}现在是${pantry[pending]?.qty === null ? '多少量' : '按件记的'}，可以补充${top.uncertain[0].unit === '克' ? '大概多少克' : `大概有几${top.uncertain[0].unit}`}吗？`
