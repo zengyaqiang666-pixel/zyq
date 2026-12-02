@@ -1,4 +1,6 @@
 const main = document.querySelector('main');
+const pagesMode = document.documentElement.dataset.runtime === 'pages';
+const mediaURL = (path) => new URL(path.replace(/^\//, ''), import.meta.url).href;
 const itemText = (item) => item.qty === null ? `${item.name}${item.note || ''}` : `${item.qty} ${item.unit}${item.name}`;
 const listText = (items) => items.map(itemText).join('、');
 const escape = (text = '') => String(text).replace(/[&<>"']/g, (character) => ({
@@ -33,6 +35,10 @@ function save(key, value) {
 }
 
 async function api(path, data) {
+  if (pagesMode) {
+    const { browserApi } = await import('./pages/pages-api.js');
+    return browserApi(path, data);
+  }
   const response = await fetch(path, data === undefined ? {} : {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -133,7 +139,7 @@ function updateResume() {
 function photoFrame(recipe, className, eager = false) {
   if (!recipe.photo) return '';
   const label = recipe.photo.illustration ? '成品示意' : '成品参考';
-  return `<div class="dish-photo ${className}"><img src="${escape(recipe.photo.src)}"
+  return `<div class="dish-photo ${className}"><img src="${escape(mediaURL(recipe.photo.src))}"
     alt="${escape(`${label}：${recipe.title}${recipe.photo.note ? `，${recipe.photo.note}` : ''}`)}" ${eager ? '' : 'loading="lazy"'} decoding="async"></div>`;
 }
 
@@ -204,6 +210,7 @@ function spriteReply(deepseek) {
   const messages = {
     unconfigured: '小精灵还没配置 DeepSeek，先显示站内结果。',
     limited: '小精灵今天的 DeepSeek 次数已用完，还可以查菜谱和搭配食材。',
+    browser: '网页试用版使用内置菜谱和食材搭配规则。',
   };
   const message = messages[deepseek.status] ?? 'DeepSeek 暂时连不上，先显示站内结果。';
   return `<p class="label-dim sprite-reply">${message}</p>`;
@@ -439,7 +446,7 @@ function showHome(revision) {
       </div>
     </div>
     <a class="feature" href="${recipeURL('luffa-ribs')}">
-      <img src="/media/luffa-ribs.webp" alt="丝瓜胡萝卜排骨汤成品示意" width="960" height="540" fetchpriority="high">
+      <img src="${mediaURL('/media/luffa-ribs.webp')}" alt="丝瓜胡萝卜排骨汤成品示意" width="960" height="540" fetchpriority="high">
       <div class="feature-label"><div><span class="feature-caption">跟做菜谱</span><h2>丝瓜胡萝卜排骨汤</h2></div><span class="feature-arrow" aria-hidden="true">↗</span></div>
     </a>
   </section>
@@ -578,7 +585,7 @@ function video(step) {
   if (step.video.href) return `<p class="video"><a class="text-link" href="${escape(step.video.href)}" target="_blank" rel="noopener noreferrer">${escape(step.video.title)}（${escape(step.video.source)}） ↗</a></p>`;
   return `<details class="video">
     <summary>${escape(step.video.title)}${step.video.kind ? `（${escape(step.video.kind)}）` : ''}</summary>
-    <video controls playsinline preload="none" src="${escape(step.video.src)}" aria-label="${escape(step.video.title)}" data-start="${Number(step.video.start) || 0}" data-end="${Number(step.video.end) || 0}"></video>
+    <video controls playsinline preload="none" src="${escape(mediaURL(step.video.src))}" aria-label="${escape(step.video.title)}" data-start="${Number(step.video.start) || 0}" data-end="${Number(step.video.end) || 0}"></video>
     <p class="label-dim video-error" hidden>视频暂时无法播放，可以继续看上面的文字步骤。</p>
   </details>`;
 }
@@ -651,7 +658,7 @@ function nutritionPanel(recipe) {
 function stepInstructions(step) {
   const { image, title, heat, time, amounts = [] } = step;
   return `<div class="step-guidance">
-    ${image ? `<img class="step-image" src="${escape(image)}" width="720" height="432" alt="${escape(`${title}的步骤示意图`)}" loading="lazy" decoding="async">` : ''}
+    ${image ? `<img class="step-image" src="${escape(mediaURL(image))}" width="720" height="432" alt="${escape(`${title}的步骤示意图`)}" loading="lazy" decoding="async">` : ''}
     <div class="step-directions">
       ${heat ? `<dl class="step-settings">
         <div><dt>火候</dt><dd>${escape(heat)}</dd></div>
@@ -823,7 +830,7 @@ function showCircle(params, revision) {
   const draft = shareDraft || { recipeId: related };
   const kinds = ['试做笔记', '创新菜', '求建议'];
   main.innerHTML = `<div class="circle-grid">
-    <header class="page-heading"><h1 class="page-title">灶边小圈</h1><p>分享自己做的菜，也可以聊聊哪一步想改。</p>${related ? '<a class="text-link" href="#circle">查看全部帖子</a>' : ''}</header>
+    <header class="page-heading"><h1 class="page-title">灶边小圈</h1><p>${pagesMode ? '这是小圈试用版。你写的笔记和评论会保存在当前浏览器。' : '分享自己做的菜，也可以聊聊哪一步想改。'}</p>${related ? '<a class="text-link" href="#circle">查看全部帖子</a>' : ''}</header>
     <section class="feed" id="feed" aria-label="小圈帖子">${status('正在载入帖子…')}</section>
     <section class="panel compose"><div class="panel-header"><h2>发布一篇笔记</h2></div>
       <form class="fields" id="post-form">

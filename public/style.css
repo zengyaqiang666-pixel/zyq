@@ -50,7 +50,7 @@ ul { margin: 0; }
 .dock a[aria-current="page"] { color: var(--green-dark); font-weight: 750; }
 .dock a[aria-current="page"] .nav-icon { background-color: var(--green); }
 .dock a[aria-current="page"] > span:last-child { text-decoration: underline; text-decoration-thickness: 2px; text-decoration-color: #a5ba9e; text-underline-offset: 4px; }
-.nav-icon { --icon-position: 0%; width: 24px; height: 24px; flex: none; display: inline-block; background: currentColor; mask: url("/media/nav-icons.png") var(--icon-position) center / 500% 100% no-repeat; }
+.nav-icon { --icon-position: 0%; width: 24px; height: 24px; flex: none; display: inline-block; background: currentColor; mask: url("./media/nav-icons.png") var(--icon-position) center / 500% 100% no-repeat; }
 .icon-book { --icon-position: 25%; }
 .icon-calendar { --icon-position: 50%; }
 .icon-circle { --icon-position: 75%; }
