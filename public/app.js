@@ -7,6 +7,8 @@ const escape = (text = '') => String(text).replace(/[&<>"']/g, (character) => ({
 const example = '我家有三根胡萝卜、一个丝瓜、一个排骨，可以做什么菜？';
 const status = (text, error = false) => `<p class="status${error ? ' error' : ''}" role="${error ? 'alert' : 'status'}">${escape(text)}</p>`;
 const duration = (recipe) => `${recipe.min}–${recipe.max} 分钟`;
+const difficultyLabels = { 1: '入门', 2: '中等', 3: '进阶' };
+const difficultyText = (level) => `${difficultyLabels[level]} ${level}/3`;
 const recipeURL = (id, servings = 2, section = '') =>
   `#recipe/${encodeURIComponent(id)}?servings=${servings}${section ? `&section=${encodeURIComponent(section)}` : ''}`;
 const festivalURL = (id) => `#recipes?view=festivals${id ? `&menu=${encodeURIComponent(id)}` : ''}`;
@@ -161,7 +163,7 @@ function tile(recipe, servings = recipe.servings) {
     <div class="tile-body">
       <span class="tag">${escape(recipe.group)}</span>
       <h3>${escape(recipe.title)}</h3>
-      <span class="tile-meta"><span>${duration(recipe)}</span><span>${servings} 人份</span>${recipe.steps.some((step) => step.video) ? '<span>含视频</span>' : ''}${recipe.nutrition ? `<span class="tile-calories">${calories(recipe.nutrition)}</span>` : ''}</span>
+      <span class="tile-meta"><span>${duration(recipe)}</span><span>${difficultyText(recipe.difficulty)}</span><span>${servings} 人份</span>${recipe.steps.some((step) => step.video) ? '<span>含视频</span>' : ''}${recipe.nutrition ? `<span class="tile-calories">${calories(recipe.nutrition)}</span>` : ''}</span>
       ${source ? `<span class="tile-source">${escape(source)}</span>` : ''}
     </div>
   </a>${favoriteButton(recipe, true)}</article>`;
@@ -483,31 +485,46 @@ async function showRecipes(params, revision) {
 
   const query = (params.get('q') || '').trim().slice(0, 120);
   const selected = params.get('group') || '';
-  const groups = ['', '快手炒菜', '煲汤', '蒸菜', '凉菜', '主食', '甜品'];
-  function searchURL(value, group) {
+  const requestedDifficulty = params.get('difficulty') || '';
+  const difficulty = Object.hasOwn(difficultyLabels, requestedDifficulty) ? requestedDifficulty : '';
+  const groups = ['', '快手炒菜', '焖炖', '煲汤', '蒸菜', '白灼', '凉菜', '主食', '甜品'];
+  function searchURL(value, group, level) {
     const next = new URLSearchParams();
     if (value) next.set('q', value);
     if (group) next.set('group', group);
+    if (level) next.set('difficulty', level);
     return `#recipes${next.size ? `?${next}` : ''}`;
   }
   view.innerHTML = `<form class="search" id="search"><label class="sr-only" for="q">菜名或主料</label><input id="q" type="search" name="q" maxlength="120" placeholder="例如：西红柿炒鸡蛋" value="${escape(query)}"><button class="btn">搜索菜谱</button></form>
-    <div class="filters" aria-label="按菜谱类型筛选">${groups.map((group) => `<button class="filter" data-group="${group}" aria-pressed="${selected === group}">${group || '全部'}</button>`).join('')}</div>
+    <div class="filters" role="group" aria-label="按菜谱类型筛选">${groups.map((group) => `<button class="filter" data-group="${group}" aria-pressed="${selected === group}">${group || '全部'}</button>`).join('')}</div>
+    <div class="difficulty-filter">
+      <label for="difficulty">难度指数</label>
+      <select id="difficulty">
+        <option value="">不限难度</option>
+        ${Object.keys(difficultyLabels).map((level) => `<option value="${level}"${level === difficulty ? ' selected' : ''}>${difficultyText(level)}</option>`).join('')}
+      </select>
+    </div>
     <div id="recipe-results">${status('正在载入菜谱…')}</div>`;
   const input = document.querySelector('#q');
+  const difficultyInput = view.querySelector('#difficulty');
   document.querySelector('#search').addEventListener('submit', (event) => {
     event.preventDefault();
-    location.hash = searchURL(input.value.trim(), selected);
+    location.hash = searchURL(input.value.trim(), selected, difficulty);
   });
-  document.querySelectorAll('[data-group]').forEach((button) => button.addEventListener('click', () => {
-    location.hash = searchURL(input.value.trim(), button.dataset.group);
+  view.querySelectorAll('[data-group]').forEach((button) => button.addEventListener('click', () => {
+    location.hash = searchURL(input.value.trim(), button.dataset.group, difficulty);
   }));
+  difficultyInput.addEventListener('change', () => {
+    location.hash = searchURL(input.value.trim(), selected, difficultyInput.value);
+  });
   try {
     const result = await api(`/api/recipes?q=${encodeURIComponent(query)}`);
     if (revision !== routeRevision) return;
-    const visible = result.recipes.filter(({ group }) => !selected || selected === group);
+    const visible = result.recipes.filter((recipe) =>
+      (!selected || selected === recipe.group) && (!difficulty || Number(difficulty) === recipe.difficulty));
     const container = document.querySelector('#recipe-results');
     const shelf = visible.length ? `<div class="shelf">${visible.map((recipe) => tile(recipe)).join('')}</div>`
-      : `<div class="panel"><h2>没有找到匹配的菜</h2><p>换成菜名简称或主料，也可以<a class="text-link" href="#recipes">查看全部菜谱</a>。</p></div>`;
+      : `<div class="panel"><h2>没有找到匹配的菜</h2><p>${difficulty ? `<a class="text-link" href="${searchURL(query, selected, '')}">不限难度再找找</a>，或者` : '换成菜名简称或主料，也可以'}<a class="text-link" href="#recipes">查看全部菜谱</a>。</p></div>`;
     const external = query ? `<section class="recipe-platform-search"><h2>去平台找「${escape(query)}」的做法</h2>${platformLinks(query)}</section>` : '';
     container.innerHTML = shelf + external;
   } catch (error) {
@@ -656,6 +673,7 @@ async function showRecipe(id, params, revision) {
     <header class="page-heading recipe-heading${recipe.photo ? ' has-photo' : ''}">
       <div><h1 class="page-title">${escape(recipe.title)}</h1>
       <p>${escape(recipe.summary)} · ${duration(recipe)} · ${escape(recipe.gear)}${recipe.nutrition ? ` · <span class="tile-calories">${calories(recipe.nutrition)}</span>` : ''}</p>
+      <p><strong>${difficultyText(recipe.difficulty)}</strong> · ${escape(recipe.difficultyNote)}</p>
       <div class="recipe-save">${favoriteButton(recipe)}<a class="text-link" href="#references-title" data-reference-jump>看博主做法 <span aria-hidden="true">↓</span></a></div></div>
       ${photoFrame(recipe, 'detail-photo', true)}
     </header>
