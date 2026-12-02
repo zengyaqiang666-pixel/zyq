@@ -109,7 +109,8 @@ export function detailedSteps(recipe, servings = recipe.servings) {
   const ratio = servings / recipe.servings;
   const items = Object.fromEntries(recipe.items.map((item) => [item.id, item]));
   return recipe.steps.map((step, index) => {
-    const [heat, time, ingredients, text, scene] = details[recipe.id][index];
+    const [heat, time, ingredients, text, scene] = details[recipe.id]?.[index]
+      ?? [step.heat, step.time, step.amounts, step.text, step.scene];
     const amounts = ingredients.map((entry) => {
       const [id, grams, name, fixed] = Array.isArray(entry) ? entry : [entry];
       const item = items[id];
@@ -118,7 +119,7 @@ export function detailedSteps(recipe, servings = recipe.servings) {
       };
       const scaledQty = item.qty * ratio;
       const measure = measures[id];
-      if (!measure) return { id, amount: `${number(scaledQty)} ${item.unit}` };
+      if (!measure || item.unit === '克') return { id, amount: `${number(scaledQty)} ${item.unit}` };
       const count = number(scaledQty);
       const approximate = `约 ${Math.round(scaledQty * measure[0])} 克`;
       return { id, amount: countOnly.has(id) ? `${count} ${measure[1]}（${approximate}）`

@@ -1,5 +1,6 @@
 import { creatorPosts, photos } from './recipe-media.mjs';
 import { estimateNutrition } from './nutrition.mjs';
+import { familyFoods, familyRecipes } from './family-recipes.mjs';
 
 export const foods = {
   carrot: ['胡萝卜', '红萝卜'], luffa: ['丝瓜'], ribs: ['排骨', '猪肋排', '肋排', '小排'],
@@ -10,6 +11,7 @@ export const foods = {
   dumpling: ['速冻饺子', '水饺', '饺子'], tangyuan: ['速冻汤圆', '汤圆', '元宵'],
   zongzi: ['熟粽子', '粽子'], fish: ['鲈鱼', '海鲈鱼'], ginger: ['生姜', '姜片', '姜'],
   lotus: ['莲藕', '藕'], edamame: ['毛豆仁', '毛豆'], rice: ['大米', '米'],
+  ...familyFoods,
 };
 
 const ingredient = (id, qty, unit, note = '', staple = false) => ({ id, qty, unit, note, staple });
@@ -28,8 +30,30 @@ const blanch = step('给排骨焯水', '排骨冷水下锅，煮开后撇去浮�
 const simmer = step('小火慢炖', '换清水煮开后转小火。保持微沸，先炖约 40 分钟，再检查排骨的软硬。', '汤面时不时冒小泡，排骨能用筷子较轻松扎入。', 2400, heat);
 const prepRibs = step('备好排骨和配菜', '确认排骨已切成入锅的小段。胡萝卜洗净切块。', '胡萝卜块大小尽量相近。');
 
+// 按切配、下锅顺序和火候的要求分级，炖煮等待时间单独显示。
+const difficultyRatings = {
+  'luffa-ribs': [2, '排骨先焯再炖，两种蔬菜要分开下锅。'],
+  'carrot-ribs': [2, '排骨先焯水，再保持汤面微沸，炖到软烂。'],
+  'fried-luffa': [1, '一种主料，用中火炒软就可以出锅。'],
+  'tomato-egg': [1, '鸡蛋炒至凝固先盛出，番茄出汁后再合炒。'],
+  'carrot-egg': [2, '胡萝卜要切成粗细均匀的丝，鸡蛋分开炒。'],
+  'potato-carrot': [2, '两种蔬菜要切成相近的细丝，再按顺序下锅。'],
+  cucumber: [1, '拍裂切段后拌匀即可，全程不用开火。'],
+  'tofu-greens': [1, '豆腐用微沸的水煮，青菜最后下锅。'],
+  'corn-ribs': [2, '排骨先焯水，玉米切段后与胡萝卜同炖。'],
+  'broccoli-chicken': [3, '西兰花要先焯水，鸡肉要切匀并确认熟透，再快速合炒。'],
+  'boiled-dumplings': [1, '用现成的饺子，按包装时间煮熟。'],
+  'boiled-tangyuan': [1, '下锅后保持小滚，按包装时间煮熟。'],
+  'steamed-zongzi': [1, '用现成熟粽子，水开后蒸到中心热透。'],
+  'steamed-fish': [3, '蒸的时间要按鱼的厚薄调整，并检查最厚处是否熟透。'],
+  'lotus-ribs': [2, '排骨要焯水，炖好后要检查莲藕和排骨是否都变软。'],
+  'edamame-rice': [1, '米和配菜加好后，用电饭锅的白米程序完成。'],
+};
+
 const dish = (id, title, aliases, group, min, max, summary, items, steps, gear = '汤锅', limits = [1, 6]) => ({
   id, title, aliases, group, min, max, summary, items, steps, gear, limits, servings: 2,
+  difficulty: difficultyRatings[id][0],
+  difficultyNote: difficultyRatings[id][1],
   photo: photos[id] ?? null,
   nutrition: estimateNutrition(items, 2),
   references: [
@@ -139,6 +163,19 @@ export const recipes = [
       step('一起焖饭', '按电饭锅的白米用水量加水，铺上毛豆和胡萝卜，运行完整的白米程序。', '按程序煮完后，确认毛豆仁已熟软。'),
       step('拌匀', '开盖后把米饭和配菜翻拌均匀，尝味后可加少许盐。', '饭粒松散，毛豆和胡萝卜均匀分布。'),
     ], '电饭锅'),
+  ...familyRecipes.map(({ minutes, difficulty, items, ...recipe }) => ({
+    ...recipe,
+    items,
+    min: minutes[0],
+    max: minutes[1],
+    difficulty: difficulty[0],
+    difficultyNote: difficulty[1],
+    limits: [1, 6],
+    servings: 2,
+    photo: { src: `/media/${recipe.id}.webp`, illustration: true },
+    nutrition: estimateNutrition(items, 2),
+    references: [],
+  })),
 ];
 
 export function byId(id) { return recipes.find((recipe) => recipe.id === id); }

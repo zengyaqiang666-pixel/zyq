@@ -170,6 +170,9 @@ input:not([type=file]), select { min-height: 43px; }
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
 .filter { background: transparent; border: 1px solid #bbc7b7; min-height: 36px; padding-inline: 13px; border-radius: 99px; color: var(--green-dark); font-size: 14px; }
 .filter[aria-pressed=true] { background: var(--green); border-color: var(--green); color: white; }
+.difficulty-filter { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.difficulty-filter label { color: var(--green-dark); font-size: 14px; font-weight: 700; }
+.difficulty-filter select { min-width: 120px; min-height: 44px; }
 .recipe-platform-search, .recipe-references { margin-top: 24px; }
 .recipe-platform-search h2, .recipe-references h2 { font-size: 20px; overflow-wrap: anywhere; }
 .recipe-references .label-dim { margin-top: 7px; }
