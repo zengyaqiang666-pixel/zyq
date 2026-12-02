@@ -2,6 +2,7 @@
 import json
 import random
 import subprocess
+import sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
@@ -14,6 +15,15 @@ FILL = {
     'dumpling': '#f4e4c8', 'tangyuan': '#fff0d8', 'zongzi': '#7d8356',
     'fish': '#a7b6ab', 'ginger': '#ebbc6c', 'lotus': '#e4bd92',
     'edamame': '#9ab55d', 'rice': '#f6ecd0', 'salt': '#fff2de',
+    'garlic': '#f4ead2', 'cabbage': '#86a96c', 'lettuce': '#91b879',
+    'oyster': '#8e6755', 'scallion': '#7caa68', 'thigh': '#c99579',
+    'wing': '#c1886b', 'cola': '#573d31', 'peanut': '#c6934d',
+    'pepper': '#7fa75e', 'shiitake': '#765540', 'pork': '#d49b86',
+    'eggplant': '#785a86', 'porkMince': '#c47f70', 'beanPaste': '#9e4939',
+    'shrimp': '#df927d', 'beef': '#a75e55', 'laver': '#3f5b50',
+    'wintermelon': '#b3c99b', 'kelp': '#526f56', 'cookedRice': '#f6ecd0',
+    'noodle': '#e5c98a', 'redBean': '#87473e', 'sugar': '#fff7e8',
+    'starch': '#eadfc4',
 }
 PALETTES = ['#e8dcc4', '#e4d6bf', '#d8dfca', '#e6d7cf', '#e3d9cb', '#d9e1d2']
 SCENES = {'prep', 'blanch', 'simmer', 'wok', 'egg', 'steam', 'serve', 'mix'}
@@ -54,6 +64,22 @@ def piece(draw, food, x, y, r, rng):
         for i in range(3):
             left=x+(i-1)*r*.46
             draw.line((left-r*.17,y-r*.31,left+r*.02,y+r*.20),fill='#77897a',width=3)
+    elif food == 'shrimp':
+        draw.arc((x-r,y-r,x+r,y+r),-25,247,fill=color,width=max(3,int(r*.55)))
+        for angle in (21,67,113,159,205):
+            draw.arc((x-r,y-r,x+r,y+r),angle,angle+11,fill='#f6c3a5',width=max(2,int(r*.48)))
+    elif food in {'cabbage','lettuce','pepper','laver','kelp'}:
+        polygon(draw,x,y,r,[(-1,.2),(-.86,-.44),(-.41,-.71),(.03,-.52),(.56,-.74),
+                            (.89,-.23),(.74,.18),(.93,.44),(.39,.69),(-.48,.49)],color)
+        draw.line((x-r*.74,y+r*.29,x+r*.59,y-r*.28),fill='#adc189' if food in {'cabbage','lettuce','pepper'} else '#758969',width=2)
+    elif food == 'noodle':
+        for offset in (-.42,-.16,.11,.38):
+            draw.arc((x-r,y-r+offset*r,x+r,y+r+offset*r),15,224,fill=color,width=3)
+    elif food in {'wing','thigh','pork','beef','eggplant','wintermelon'}:
+        polygon(draw,x,y,r,[(-1,-.17),(-.61,-.71),(.28,-.76),(.92,-.39),(.78,.35),(.29,.61),(-.54,.53)],color)
+        draw.line((x-.66*r,y-.2*r,x+.48*r,y-.35*r),
+                  fill={'wing':'#e6aa7d','thigh':'#e3b391','pork':'#e9ba9e','beef':'#cc8d70',
+                        'eggplant':'#c4a481','wintermelon':'#e0e8c3'}[food],width=3)
     elif food in {'dumpling','zongzi','egg'}:
         if food == 'zongzi':
             polygon(draw,x,y,r,[(-1,.50),(-.23,-.81),(.79,.13),(.44,.76)],color)
@@ -163,7 +189,7 @@ def art(row):
             ellipse(d,431,218,20,13,'#ad835a')
         else:
             for k in range(2): d.line((550+k*11,338,661+k*11,276),fill='#805b43',width=5)
-    out = Path('public/media/steps') / f'{dish}-{index}.webp'
+    out = Path('public/media/steps') / f'{dish}-{index}.webp' if index else Path('public/media') / f'{dish}.webp'
     noise = Image.effect_noise(base.size, 11).convert('RGB')
     Image.blend(base.convert('RGB'),noise,.045).save(out,quality=84,method=6)
 
@@ -171,16 +197,31 @@ def art(row):
 def main():
     source = """
 import {recipes} from './recipes.mjs';
+import {familyRecipes} from './family-recipes.mjs';
 import {detailedSteps} from './cooking-steps.mjs';
-console.log(JSON.stringify(recipes.flatMap(recipe => detailedSteps(recipe).map((step, index) => {
-  const priority = step.amounts.map(({id}) => id).filter(id => !['water','oil','soy','salt','vinegar'].includes(id));
-  const fromRecipe = recipe.items.map(({id}) => id).filter(id => !['water','oil','soy','salt','vinegar'].includes(id));
-  const showAll = step.scene === 'serve' || step.scene === 'mix' || step.heat.includes('倒回');
-  const foods = showAll || !priority.length ? fromRecipe : priority;
-  return [recipe.id, index+1, step.scene, [...new Set(foods)]];
-}))));
+const familyIds = new Set(familyRecipes.map(({id}) => id));
+const visible = (id) => !['water','oil','soy','salt','vinegar','oyster','sugar','starch','cola'].includes(id);
+console.log(JSON.stringify(recipes.flatMap(recipe => {
+  const fromRecipe = recipe.items.map(({id}) => id).filter(visible);
+  const rows = detailedSteps(recipe).map((step, index) => {
+    const priority = step.amounts.map(({id}) => id).filter(visible);
+    const showAll = step.scene === 'serve' || step.scene === 'mix' || step.heat.includes('倒回');
+    const foods = showAll || !priority.length ? fromRecipe : priority;
+    return [recipe.id, index+1, step.scene, [...new Set(foods)]];
+  });
+  if (familyIds.has(recipe.id)) {
+    rows.push([recipe.id, 0, ['煲汤','甜品'].includes(recipe.group) ? 'simmer' : 'serve', fromRecipe]);
+  }
+  return rows;
+})));
 """
     rows = json.loads(subprocess.check_output(['node','--input-type=module','-e',source],encoding='utf-8'))
+    selected = set(sys.argv[1:])
+    if selected:
+        unknown = selected.difference(row[0] for row in rows)
+        if unknown:
+            raise SystemExit(f"Unknown recipe IDs: {', '.join(sorted(unknown))}")
+        rows = [row for row in rows if row[0] in selected]
     Path('public/media/steps').mkdir(parents=True,exist_ok=True)
     for row in rows:
         assert row[2] in SCENES
