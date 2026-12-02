@@ -1,5 +1,5 @@
 // USDA FoodData Central SR Legacy (April 2018). Values per 100 g edible portion:
-// [kcal, protein g, carbohydrate g, fat g]. Comments are FDC record IDs.
+// [kcal, protein g, carbohydrate g, fat g]. Numeric comments are FDC record IDs.
 const per100g = {
   carrot: [41, 0.93, 9.58, 0.24], // 170393
   luffa: [20, 1.2, 4.35, 0.2], // 168414
@@ -21,6 +21,31 @@ const per100g = {
   lotus: [74, 2.6, 17.23, 0.1], // 169250
   edamame: [109, 11.22, 7.61, 4.73], // 168410
   rice: [365, 7.13, 79.95, 0.66], // 169756
+  garlic: [149, 6.4, 33.1, 0.5],
+  cabbage: [25, 1.3, 5.8, 0.1],
+  lettuce: [15, 1.4, 2.9, 0.2],
+  oyster: [51, 1.4, 10.9, 0.3],
+  scallion: [32, 1.8, 7.3, 0.2],
+  thigh: [121, 19.7, 0, 4.1], // Boneless, skinless.
+  wing: [191, 17.5, 0, 12.9], // Meat and skin.
+  cola: [41, 0, 10.6, 0],
+  peanut: [587, 24.4, 21.3, 49.7],
+  pepper: [20, 0.9, 4.6, 0.2],
+  shiitake: [34, 2.2, 6.8, 0.5],
+  pork: [120, 20.7, 0, 3.5], // Tenderloin, lean only.
+  eggplant: [25, 1, 5.9, 0.2],
+  porkMince: [263, 16.9, 0, 21.2],
+  beanPaste: [105, 5, 16, 2.5], // Typical broad bean chili paste label.
+  shrimp: [85, 20.1, 0, 0.5],
+  beef: [150, 21.6, 0, 6.3], // Lean steak reference.
+  laver: [300, 40, 30, 4], // Typical plain dried laver label.
+  wintermelon: [13, 0.4, 3, 0.2],
+  kelp: [43, 1.7, 9.6, 0.6],
+  cookedRice: [130, 2.7, 28.2, 0.3],
+  noodle: [371, 13, 74.7, 1.5], // Dry wheat noodles.
+  redBean: [329, 19.9, 62.9, 0.5],
+  sugar: [387, 0, 100, 0],
+  starch: [381, 0.3, 91.3, 0.1],
 };
 
 const ingredientDataUrl = 'https://fdc.nal.usda.gov/download-datasets/';
@@ -43,7 +68,7 @@ const packaged = {
 };
 const gramsPerItem = { carrot: 61, luffa: 178, egg: 50, tomato: 123, potato: 213, cucumber: 301, corn: 102 };
 const seasoningGramsForTwo = { oil: 10, soy: 10, vinegar: 5 };
-const edibleFraction = { ribs: 0.6, fish: 0.6 };
+const edibleFraction = { ribs: 0.6, fish: 0.6, wing: 0.6 };
 
 function rounded([kcal, protein, carbs, fat], factor) {
   const grams = (value) => Math.round(value * factor * 10) / 10;
@@ -72,8 +97,14 @@ export function estimateNutrition(items, baseServings, servings = baseServings) 
     data.forEach((value, index) => { sum[index] += value * grams / 100; });
   }
   const ratio = servings / baseServings;
-  if (items.some(({ id }) => id === 'oil')) assumptions.push(`按用油 ${10 * servings / 2} 克计。`);
-  if (items.some(({ id }) => id === 'ribs' || id === 'fish')) assumptions.push('带骨食材按约六成可食部分计算。');
+  const oil = items.find(({ id }) => id === 'oil');
+  if (oil) assumptions.push(`按用油 ${(oil.qty ?? seasoningGramsForTwo.oil * baseServings / 2) * ratio} 克计。`);
+  if (items.some(({ id }) => Object.hasOwn(edibleFraction, id))) assumptions.push('带骨食材按约六成可食部分计算。');
+  if (items.some(({ id }) => id === 'cola')) assumptions.push('按全部可乐和用油计入，实际热量会随剩余酱汁变化。');
+  if (items.some(({ id }) => id === 'beanPaste' || id === 'laver')) {
+    assumptions.push('豆瓣酱和干紫菜按常见包装营养值估算。');
+    source = { ...source, label: 'USDA FoodData Central 及常见包装营养值' };
+  }
   if (items.some(({ id }) => Object.hasOwn(packaged, id))) assumptions.push('实际数值请参考手头的包装。');
   else assumptions.push('食材大小、用油量和实际吃下的份量会影响结果。');
   return { perServing: rounded(sum, 1 / baseServings), total: rounded(sum, ratio), assumptions, source };
