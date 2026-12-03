@@ -147,25 +147,31 @@ function sourceLabels(recipe) {
   return [...new Set(labels)].join(' / ');
 }
 
+const platforms = {
+  小红书: { id: 'xiaohongshu', search: (q) => `https://www.xiaohongshu.com/search_result?keyword=${q}` },
+  抖音: { id: 'douyin', search: (q) => `https://www.douyin.com/search/${q}` },
+  哔哩哔哩: { id: 'bilibili', search: (q) => `https://search.bilibili.com/all?keyword=${q}` },
+  快手: { id: 'kuaishou', search: (q) => `https://www.kuaishou.com/search/video?searchKey=${q}` },
+  微博: { id: 'weibo', search: (q) => `https://s.weibo.com/weibo?q=${q}` },
+};
+const platformIcon = (name) => Object.hasOwn(platforms, name)
+  ? `<img class="platform-icon" src="${mediaURL(`/media/platforms/${platforms[name].id}.png`)}" width="20" height="20" alt="">`
+  : '';
+const platformBadge = (name) => `<span class="platform-badge ${Object.hasOwn(platforms, name) ? platforms[name].id : ''}">${platformIcon(name)}${escape(name)}</span>`;
+
 function platformLinks(query) {
   const keyword = encodeURIComponent(`${query} 做法`);
-  const links = [
-    ['小红书', `https://www.xiaohongshu.com/search_result?keyword=${keyword}`],
-    ['微博', `https://s.weibo.com/weibo?q=${keyword}`],
-    ['抖音', `https://www.douyin.com/search/${keyword}`],
-    ['哔哩哔哩', `https://search.bilibili.com/all?keyword=${keyword}`],
-  ];
-  return `<ul class="platform-links">${links.map(([name, href]) =>
-    `<li><a class="filter" href="${escape(href)}" target="_blank" rel="noopener noreferrer">在${name}搜 <span aria-hidden="true">↗</span></a></li>`
+  return `<ul class="platform-links">${Object.entries(platforms).map(([name, { id, search }]) =>
+    `<li><a class="platform-badge ${id}" href="${search(keyword)}" target="_blank" rel="noopener noreferrer" aria-label="在${name}搜索${escape(query)}的做法">${platformIcon(name)}${name} <span aria-hidden="true">↗</span></a></li>`
   ).join('')}</ul>`;
 }
 
 const calories = (nutrition) => nutrition ? `约 ${nutrition.perServing.kcal} 千卡/份` : '';
 
-function tile(recipe, servings = recipe.servings) {
+function tile(recipe, servings = recipe.servings, eager = false) {
   const source = sourceLabels(recipe);
   return `<article class="recipe-card${recipe.photo ? ' has-photo' : ''}"><a class="recipe-tile" href="${recipeURL(recipe.id, servings)}">
-    ${photoFrame(recipe, 'tile-photo')}
+    ${photoFrame(recipe, 'tile-photo', eager)}
     <div class="tile-body">
       <span class="tag">${escape(recipe.group)}</span>
       <h3>${escape(recipe.title)}</h3>
@@ -216,46 +222,86 @@ function spriteReply(deepseek) {
   return `<p class="label-dim sprite-reply">${message}</p>`;
 }
 
+function chatResults(items, title, renderCard) {
+  if (!items?.length) return '';
+  return `<details class="chat-results" ${items.length === 1 ? 'open' : ''}>
+    <summary>${title} <span>${items.length}</span></summary>
+    <div class="shelf">${items.map((item) => renderCard(item)).join('')}</div>
+  </details>`;
+}
+
 function updateChat() {
   const chat = document.querySelector('#chat');
   if (!chat) return;
   chat.hidden = !turns.length;
   document.querySelector('#fresh').hidden = Boolean(turns.length);
-  chat.innerHTML = turns.map(({ text, reply, error, mode }) => `<article class="turn">
-    <p class="you"><span class="sr-only">你说：</span>${escape(text)}</p>
-    <div class="agent-answer">
-    ${error ? status(error, true) : reply ? `
-      ${reply.message ? `<p class="label-dim">灶边搭子</p><p>${escape(reply.message)}</p>` : ''}
-      ${reply.options?.length ? `<div class="shelf">${reply.options.map(optionCard).join('')}</div>` : ''}
-      ${reply.recipes?.length ? `<div class="shelf">${reply.recipes.map((item) => tile(item)).join('')}</div>` : ''}
-      ${reply.festivalId ? `<a class="text-link chat-menu-link" href="${festivalURL(reply.festivalId)}">查看节日菜单 ↗</a>` : ''}
-      ${spriteReply(reply.deepseek)}
-    ` : status(mode === 'sprite' ? '小精灵正在查菜谱和准备回复…' : '正在查看菜谱和食材用量…')}
-    </div>
-  </article>`).join('') + (turns.length ? `
-    <section class="follow">
-      <form id="follow-form">
-        <label class="sr-only" for="follow-input">继续对话</label>
-        <input id="follow-input" name="message" maxlength="600" placeholder="${agentState.pending ? '补充大致用量' : '补充食材、份数或想问的问题'}" required>
-        <button class="btn" ${asking ? 'disabled' : ''}>继续问</button>
-        <button class="btn secondary" id="reset" type="button" ${asking ? 'disabled' : ''}>重新开始</button>
-      </form>
-    </section>` : '');
-  const followForm = document.querySelector('#follow-form');
-  if (followForm) followForm.addEventListener('submit', (event) => {
-    event.preventDefault();
-    ask(new FormData(followForm).get('message'));
-  });
-  document.querySelector('#reset')?.addEventListener('click', () => {
-    agentState = {};
-    turns = [];
-    promptDraft = '';
-    document.querySelector('#question').value = '';
-    updateChat();
-    document.querySelector('#question').focus();
-  });
   const send = document.querySelector('#send');
   if (send) send.disabled = asking;
+  if (!turns.length) {
+    chat.replaceChildren();
+    return;
+  }
+  if (!chat.firstElementChild) {
+    chat.innerHTML = `<header class="chat-header"><h2>和搭子聊做饭</h2><button class="chat-reset" id="reset" type="button">重新开始</button></header>
+      <div class="chat-log" role="log" aria-label="对话记录" tabindex="0"></div>
+      <form class="follow" id="follow-form">
+        <label class="sr-only" for="follow-input">继续对话</label>
+        <input id="follow-input" name="message" maxlength="600" required>
+        <button class="btn">继续问</button>
+      </form>`;
+    const followForm = chat.querySelector('#follow-form');
+    followForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = followForm.elements.message;
+      if (asking || !input.value.trim()) return;
+      ask(input.value);
+      input.value = '';
+      input.focus({ preventScroll: true });
+    });
+    chat.querySelector('#reset').addEventListener('click', () => {
+      agentState = {};
+      turns = [];
+      promptDraft = '';
+      document.querySelector('#question').value = '';
+      updateChat();
+      document.querySelector('#question').focus();
+    });
+  }
+  const log = chat.querySelector('.chat-log');
+  while (log.children.length && log.firstElementChild.turn !== turns[0]) log.firstElementChild.remove();
+  for (const [index, turn] of turns.entries()) {
+    const { text, reply, error, mode } = turn;
+    let entry = log.children[index];
+    if (!entry) {
+      entry = document.createElement('article');
+      entry.className = 'turn';
+      entry.turn = turn;
+      entry.innerHTML = `<p class="you chat-bubble"><span class="sr-only">你说：</span>${escape(text)}</p>
+        <div class="chat-message">
+          <img class="chat-avatar" src="${mediaURL('/media/kitchen-sprite.png')}" width="34" height="34" alt="">
+          <div class="agent-answer"><p class="chat-speaker">灶边搭子</p><div class="chat-response"></div></div>
+        </div>`;
+      log.append(entry);
+    }
+    const response = entry.querySelector('.chat-response');
+    const value = error || reply;
+    if (response.hasChildNodes() && entry.responseValue === value) continue;
+    entry.responseValue = value;
+    response.innerHTML = `<div class="chat-bubble${error ? ' chat-error' : ''}">
+      ${error ? `<p>${escape(error)}</p>` : reply ? `
+        ${reply.message ? `<p>${escape(reply.message)}</p>` : ''}
+        ${chatResults(reply.options, '查看配菜建议', optionCard)}
+        ${chatResults(reply.recipes, '查看菜谱', tile)}
+        ${reply.festivalId ? `<a class="text-link chat-menu-link" href="${festivalURL(reply.festivalId)}">查看节日菜单 ↗</a>` : ''}
+        ${spriteReply(reply.deepseek)}
+      ` : `<p class="chat-pending"><span aria-hidden="true"></span>${mode === 'sprite' ? '小精灵正在查菜谱…' : '正在查看菜谱和用量…'}</p>`}
+    </div>`;
+  }
+  chat.querySelector('#follow-input').placeholder = agentState.pending ? '补充大致用量' : '补充食材、份数或继续问';
+  chat.querySelector('#follow-form button').disabled = asking;
+  chat.querySelector('#reset').disabled = asking;
+  const latest = log.lastElementChild;
+  log.scrollTop = Math.min(log.scrollHeight, log.scrollTop + latest.getBoundingClientRect().top - log.getBoundingClientRect().top - 16);
 }
 
 async function ask(raw) {
@@ -270,7 +316,7 @@ async function ask(raw) {
   turns.push(turn);
   if (turns.length > 8) turns.shift();
   updateChat();
-  document.querySelector('.turn:last-of-type')?.scrollIntoView({ block: 'nearest' });
+  document.querySelector('#chat')?.scrollIntoView({ block: 'nearest' });
   try {
     turn.reply = await api('/api/agent', { text, state: agentState, mode });
     agentState = turn.reply.state || {};
@@ -279,9 +325,6 @@ async function ask(raw) {
   } finally {
     asking = false;
     updateChat();
-    if (route() === 'home') {
-      document.querySelector('.turn:last-of-type .agent-answer')?.scrollIntoView({ block: 'nearest' });
-    }
   }
 }
 
@@ -388,10 +431,23 @@ function setupSprite() {
   }
 
   function restore() {
+    if (gesture) return;
     const { right, bottom } = bounds();
     const x = savedPosition && Number.isFinite(savedPosition.x) ? savedPosition.x : 1;
     const y = savedPosition && Number.isFinite(savedPosition.y) ? savedPosition.y : 1;
-    place(inset + x * (right - inset), inset + y * (bottom - inset));
+    const left = inset + x * (right - inset);
+    let top = inset + y * (bottom - inset);
+    if (!savedPosition) {
+      const footer = document.querySelector('.follow')?.getBoundingClientRect();
+      const browse = document.querySelector('#fresh:not([hidden]) .section-head a')?.getBoundingClientRect();
+      for (const control of [footer, browse]) {
+        if (control && control.right > left && control.left < left + handle.offsetWidth
+            && control.bottom > top && control.top < top + handle.offsetHeight) {
+          top = control.top - handle.offsetHeight - 7;
+        }
+      }
+    }
+    place(left, top);
   }
 
   function remember() {
@@ -457,19 +513,31 @@ function setupSprite() {
   sprite.hidden = false;
   restore();
   window.addEventListener('resize', restore);
+  let positionFrame = 0;
+  function schedulePosition() {
+    if (savedPosition || positionFrame) return;
+    positionFrame = requestAnimationFrame(() => {
+      positionFrame = 0;
+      restore();
+    });
+  }
+  window.addEventListener('scroll', schedulePosition, { passive: true });
+  new ResizeObserver(schedulePosition).observe(main);
 }
 
 function showHome(revision) {
-  main.innerHTML = `<section class="hero">
+  main.innerHTML = `<section class="hero" aria-labelledby="home-title">
     <div class="workbench">
-      <h1>今天做什么？</h1>
-      <p class="lede">说说冰箱里有什么，或者问一道菜怎么做。</p>
+      <h1 id="home-title">今天做什么？</h1>
+      <p class="lede">手头有什么，就用什么做一顿。<br class="home-lede-break"> 想做哪道菜，也可以直接问。</p>
       <form class="ask" id="ask">
         <div class="composer">
           <label class="sr-only" for="question">说说现有食材或输入菜名</label>
-          <textarea id="question" name="message" rows="3" maxlength="600" required placeholder="比如：三根胡萝卜、一个丝瓜、一个排骨">${escape(promptDraft)}</textarea>
-          <button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别</button>
-          <button id="send" class="btn">问搭子 <span aria-hidden="true">↗</span></button>
+          <textarea id="question" name="message" rows="2" maxlength="600" required placeholder="比如：胡萝卜、丝瓜、300 克排骨">${escape(promptDraft)}</textarea>
+          <div class="composer-actions">
+            <button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别</button>
+            <button id="send" class="btn">问搭子 <span aria-hidden="true">↗</span></button>
+          </div>
         </div>
         <section id="pantry-photo" class="pantry-photo" aria-label="拍照识别食材" hidden>
           <div class="photo-controls">
@@ -485,17 +553,23 @@ function showHome(revision) {
         </section>
       </form>
       <div class="examples">
-        <button class="example" type="button" data-example="pantry">试试胡萝卜、丝瓜和排骨</button>
+        <button class="example" type="button" data-example="pantry">试试冰箱配菜</button>
         <button class="example" type="button" data-example="search">番茄炒蛋怎么做？</button>
         ${session && !session.done ? `<a class="example resume-inline" href="#cook/${encodeURIComponent(session.id)}">继续跟做 ↗</a>` : ''}
       </div>
     </div>
-    <a class="feature" href="${recipeURL('tomato-egg')}">
-      <img src="${mediaURL('/media/tomato-egg.webp')}" alt="番茄炒蛋成品实拍" width="960" height="540" fetchpriority="high">
-      <div class="feature-label"><div><span class="feature-caption">跟做菜谱</span><h2>番茄炒蛋</h2></div><span class="feature-arrow" aria-hidden="true">↗</span></div>
+    <a class="feature" href="${recipeURL('oil-braised-shrimp')}">
+      <div class="feature-photo">
+        <img src="${mediaURL('/media/catalog/oil-braised-shrimp.webp')}" alt="" width="960" height="720" fetchpriority="high">
+        <span class="feature-caption">今晚推荐</span>
+      </div>
+      <div class="feature-label">
+        <div><h2>油焖大虾</h2><p>16–23 分钟 <span aria-hidden="true">·</span> 焖炖</p></div>
+        <span class="feature-action">看做法 <span aria-hidden="true">↗</span></span>
+      </div>
     </a>
   </section>
-  <section class="chat" id="chat" aria-label="与搭子对话" aria-live="polite" hidden></section>
+  <section class="chat" id="chat" aria-label="与搭子对话" hidden></section>
   <section class="section" id="fresh">
     <div class="section-head"><h2>常做的家常菜</h2><a class="text-link" href="#recipes">查看全部菜谱 <span aria-hidden="true">↗</span></a></div>
     <div class="shelf" id="spotlight"><p class="label-dim">正在载入菜谱…</p></div>
@@ -514,7 +588,10 @@ function showHome(revision) {
   api('/api/recipes').then(({ recipes }) => {
     if (revision !== routeRevision) return;
     const selection = ['mapo-tofu', 'fried-luffa', 'lotus-ribs'];
-    document.querySelector('#spotlight').innerHTML = selection.map((id) => tile(recipes.find((recipe) => recipe.id === id))).join('');
+    document.querySelector('#spotlight').innerHTML = selection.map((id) => {
+      const recipe = recipes.find((item) => item.id === id);
+      return tile(recipe, recipe.servings, true);
+    }).join('');
   }).catch((error) => {
     if (revision === routeRevision) document.querySelector('#spotlight').innerHTML = status(error.message, true);
   });
@@ -658,7 +735,7 @@ function recipeReferences(recipe) {
     <a class="text-link" href="${escape(href)}" target="_blank" rel="noopener noreferrer">
       ${escape(title)} <span aria-hidden="true">↗</span>
     </a>
-    <span class="label-dim">${escape([platform, author].filter(Boolean).join(' · '))}</span>
+    <div class="reference-source">${platformBadge(platform)}<span class="label-dim">${escape(author)}</span></div>
   </li>`).join('');
   return `<section class="panel recipe-references" aria-labelledby="references-title">
     <h2 id="references-title" tabindex="-1">博主做法</h2>
@@ -698,18 +775,19 @@ function nutritionPanel(recipe) {
 
 function stepInstructions(step) {
   const { heat, time, amounts = [] } = step;
-  return `<div class="step-guidance">
+  return `<div class="step-guidance${step.image ? ' has-image' : ''}">
     <div class="step-directions">
       ${heat ? `<dl class="step-settings">
-        <div><dt>火候</dt><dd>${escape(heat)}</dd></div>
-        <div><dt>时间</dt><dd>${escape(time)}</dd></div>
+        <div class="${/不开火|^关火/.test(heat) ? 'heat-off' : 'heat-on'}"><dt>火候</dt><dd>${escape(heat)}</dd></div>
+        <div class="step-time"><dt>时间</dt><dd>${escape(time)}</dd></div>
       </dl>` : ''}
       ${amounts.length ? `<ul class="step-amounts" aria-label="本步用量">${amounts.map(({ name, amount }) =>
         `<li>${escape(name)} <strong>${escape(amount)}</strong></li>`
       ).join('')}</ul>` : ''}
       <p class="step-body">${escape(step.text)}</p>
-      <p class="cue">做到这儿：${escape(step.cue)}</p>
+      ${step.cue ? `<p class="cue"><strong>完成判断</strong> ${escape(step.cue)}</p>` : ''}
     </div>
+    ${step.image ? `<figure class="step-figure"><img class="step-image" src="${mediaURL(step.image)}" alt="${escape(step.title)}示意" loading="lazy" decoding="async"><figcaption>步骤示意</figcaption></figure>` : ''}
   </div>`;
 }
 
@@ -718,23 +796,31 @@ async function showRecipe(id, params, revision) {
   if (revision !== routeRevision) return;
   main.innerHTML = `<a class="crumb" href="#recipes">← 查菜谱</a>
     <header class="page-heading recipe-heading${recipe.photo ? ' has-photo' : ''}">
-      <div><h1 class="page-title">${escape(recipe.title)}</h1>
-      <p>${escape(recipe.summary)} · ${duration(recipe)} · ${escape(recipe.gear)}${recipe.nutrition ? ` · <span class="tile-calories">${calories(recipe.nutrition)}</span>` : ''}</p>
-      <p><strong>${difficultyText(recipe.difficulty)}</strong> · ${escape(recipe.difficultyNote)}</p>
-      <div class="recipe-save">${favoriteButton(recipe)}<a class="text-link" href="#references-title" data-reference-jump>看博主做法 <span aria-hidden="true">↓</span></a></div></div>
-      ${photoFrame(recipe, 'detail-photo', true)}${recipe.photo?.note ? `<p class="dish-photo-note label-dim">${escape(recipe.photo.note)}</p>` : ''}
+      <div class="recipe-intro"><h1 class="page-title">${escape(recipe.title)}</h1>
+        <p class="recipe-summary">${escape(recipe.summary)}</p>
+        <dl class="recipe-facts">
+          <div><dt>时间</dt><dd>${duration(recipe)}</dd></div>
+          <div><dt>难度</dt><dd>${difficultyText(recipe.difficulty)}</dd></div>
+          ${recipe.nutrition ? `<div class="fact-energy"><dt>每份热量</dt><dd>约 ${recipe.nutrition.perServing.kcal} 千卡</dd></div>` : ''}
+        </dl>
+        <p class="recipe-hint">${escape(recipe.gear)} <span aria-hidden="true">·</span> ${escape(recipe.difficultyNote)}</p>
+        <div class="recipe-save">${favoriteButton(recipe)}<a class="text-link" href="#references-title" data-reference-jump>看博主做法 <span aria-hidden="true">↓</span></a></div>
+      </div>
+      ${recipe.photo ? `<figure class="recipe-figure">${photoFrame(recipe, 'detail-photo', true)}${recipe.photo.note ? `<figcaption class="dish-photo-note label-dim">${escape(recipe.photo.note)}</figcaption>` : ''}</figure>` : ''}
     </header>
     <div class="detail-grid">
-      <div class="detail-side"><section class="panel">
+      <section class="panel ingredient-panel">
         <div class="panel-header"><h2>准备食材</h2>
           <label><span class="sr-only">份数</span><select id="servings">${Array.from({ length: 6 }, (_, index) => `<option value="${index + 1}" ${recipe.servings === index + 1 ? 'selected' : ''}>${index + 1} 人份</option>`).join('')}</select></label>
         </div>
+        <p class="ingredient-count label-dim" role="status">已准备 0 / ${recipe.items.length} 项</p>
         ${recipe.items.map((item) => `<label class="ingredient"><span><input type="checkbox">${escape(item.name)}</span><span class="qty">${item.qty === null ? escape(item.note) : `${item.qty} ${item.unit}`}</span></label>`).join('')}
-      </section>${nutritionPanel(recipe)}</div>
-      <section class="panel"><div class="panel-header"><h2>做法</h2><button id="start" class="btn">${session?.id === id && session.servings === recipe.servings && !session.done ? '继续跟做' : '开始跟做'}</button></div>
-        <ol class="steps">${recipe.steps.map((step, index) => `<li><h3>${index + 1}. ${escape(step.title)}</h3>${stepInstructions(step)}${video(step)}</li>`).join('')}</ol>
+      </section>
+      <section class="panel method-panel"><div class="panel-header"><div><h2>做法</h2><p class="label-dim">${recipe.steps.length} 个步骤</p></div><button id="start" class="btn">${session?.id === id && session.servings === recipe.servings && !session.done ? '继续跟做' : '开始跟做'}</button></div>
+        <ol class="steps" role="list">${recipe.steps.map((step, index) => `<li><h3><span class="step-index" aria-label="第 ${index + 1} 步">${index + 1}</span>${escape(step.title)}</h3>${stepInstructions(step)}${video(step)}</li>`).join('')}</ol>
         <a class="text-link" href="#circle?recipe=${encodeURIComponent(recipe.id)}">看这道菜的试做笔记</a>
       </section>
+      ${nutritionPanel(recipe)}
     </div>
     ${recipeReferences(recipe)}${imageCredit(recipe)}`;
   function showReferences() {
@@ -749,6 +835,12 @@ async function showRecipe(id, params, revision) {
   if (params.get('section') === 'references') showReferences();
   document.querySelector('#servings').addEventListener('change', (event) => {
     location.hash = recipeURL(id, Number(event.target.value));
+  });
+  const ingredients = main.querySelector('.ingredient-panel');
+  ingredients.addEventListener('change', (event) => {
+    if (event.target.type !== 'checkbox') return;
+    const checked = ingredients.querySelectorAll('input:checked').length;
+    ingredients.querySelector('.ingredient-count').textContent = `已准备 ${checked} / ${recipe.items.length} 项`;
   });
   document.querySelector('#start').addEventListener('click', () => {
     if (session?.id !== id || session.servings !== recipe.servings || session.done) {
@@ -878,12 +970,15 @@ async function showCreatorRecipes(revision) {
     });
     if (!picks.length) return;
     section.querySelector('.creator-list').innerHTML = picks.map(({ recipe, reference }) => `
-      <li>
+      <li class="creator-card">
+        ${photoFrame(recipe, 'creator-photo')}
+        <div class="creator-copy">
+        <div class="creator-byline">${platformBadge(reference.platform)}<span>${escape(reference.author)}</span></div>
         <h3>${escape(reference.title)}</h3>
-        <p class="label-dim">${escape(reference.author)} · ${escape(reference.platform)}</p>
         <div class="inline-actions">
-          <a class="text-link" href="${escape(reference.href)}" target="_blank" rel="noopener noreferrer">看博主原帖<span class="sr-only">，${escape(reference.title)}（新窗口）</span></a>
+          <a class="text-link" href="${escape(reference.href)}" target="_blank" rel="noopener noreferrer">看原帖 <span aria-hidden="true">↗</span><span class="sr-only">，${escape(reference.title)}（新窗口）</span></a>
           <a class="text-link" href="${recipeURL(recipe.id)}">看站内做法<span class="sr-only">，${escape(recipe.title)}</span></a>
+        </div>
         </div>
       </li>`).join('');
     section.hidden = false;
@@ -897,10 +992,14 @@ function showCircle(params, revision) {
   const draft = shareDraft || { recipeId: related };
   const kinds = ['试做笔记', '创新菜', '求建议'];
   main.innerHTML = `<div class="circle-grid">
-    <header class="page-heading"><h1 class="page-title">灶边小圈</h1><p>${pagesMode ? '这是小圈试用版。你写的笔记和评论会保存在当前浏览器。' : '分享自己做的菜，也可以聊聊哪一步想改。'}</p>${related ? '<a class="text-link" href="#circle">查看全部帖子</a>' : ''}</header>
-    ${related ? '' : '<section class="creator-section" id="creator-recipes" aria-labelledby="creator-title" hidden><h2 id="creator-title">博主做法</h2><ul class="creator-list"></ul></section>'}
-    <section class="feed" id="feed" aria-label="小圈帖子">${status('正在载入帖子…')}</section>
+    <header class="page-heading circle-heading"><div><h1 class="page-title">灶边小圈</h1><p>晒晒成品，记下下次还想用的做法。</p>${related ? '<a class="text-link" href="#circle">查看全部帖子</a>' : ''}</div><button class="btn" id="write-note" type="button">写笔记 <span aria-hidden="true">↓</span></button></header>
+    ${related ? '' : `<section class="creator-section" id="creator-recipes" aria-labelledby="creator-title">
+      <div class="creator-heading"><h2 id="creator-title">博主做法</h2></div><ul class="creator-list"></ul>
+      <div class="creator-platforms"><p>去其他平台找灵感</p>${platformLinks('家常菜')}</div>
+    </section>`}
+    <section class="notes-section" aria-labelledby="notes-title"><h2 id="notes-title">小圈笔记</h2><div class="feed" id="feed">${status('正在载入帖子…')}</div></section>
     <section class="panel compose"><div class="panel-header"><h2>发布一篇笔记</h2></div>
+      ${pagesMode ? '<p class="label-dim compose-note">笔记和评论保存在当前浏览器。</p>' : ''}
       <form class="fields" id="post-form">
         <label>昵称<input required name="author" maxlength="24" value="${escape(load('name', ''))}"></label>
         <label>类型<select name="tag">${kinds.map((kind) => `<option${draft.tag === kind ? ' selected' : ''}>${kind}</option>`).join('')}</select></label>
@@ -914,6 +1013,11 @@ function showCircle(params, revision) {
   const form = document.querySelector('#post-form');
   const feed = document.querySelector('#feed');
   const feedback = document.querySelector('#post-status');
+  document.querySelector('#write-note').addEventListener('click', () => {
+    const field = form.elements.author.value ? form.elements.title : form.elements.author;
+    field.focus({ preventScroll: true });
+    form.closest('.compose').scrollIntoView({ block: 'start' });
+  });
   if (!related) showCreatorRecipes(revision);
   async function refresh(openId = '') {
     try {

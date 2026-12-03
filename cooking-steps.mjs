@@ -104,6 +104,14 @@ const measures = {
 };
 const number = (value) => Math.round(value * 10) / 10;
 const countOnly = new Set(['dumpling', 'tangyuan', 'zongzi']);
+const illustratedRecipes = new Set([
+  'blanched-shrimp', 'boiled-dumplings', 'boiled-tangyuan', 'broccoli-chicken', 'carrot-egg', 'carrot-ribs',
+  'cola-wings', 'cold-kelp', 'corn-ribs', 'cucumber', 'edamame-rice', 'egg-fried-rice', 'fried-luffa',
+  'garlic-broccoli', 'garlic-eggplant', 'hand-torn-cabbage', 'kung-pao-chicken', 'laver-egg-soup', 'lotus-ribs',
+  'luffa-ribs', 'mapo-tofu', 'oyster-lettuce', 'pepper-pork', 'potato-carrot', 'red-bean-soup',
+  'scallion-chicken-thigh', 'scallion-noodles', 'shiitake-chicken', 'steamed-egg', 'steamed-fish',
+  'steamed-zongzi', 'tofu-greens', 'tomato-beef-soup', 'tomato-egg', 'wintermelon-shrimp-soup',
+]);
 
 export function detailedSteps(recipe, servings = recipe.servings) {
   const ratio = servings / recipe.servings;
@@ -127,7 +135,7 @@ export function detailedSteps(recipe, servings = recipe.servings) {
     });
     return {
       ...step, text, heat, time, amounts, scene,
-      image: `/media/steps/${recipe.id}-${index + 1}.webp`,
+      image: illustratedRecipes.has(recipe.id) ? `/media/steps/${recipe.id}-${index + 1}.webp` : null,
     };
   });
 }
