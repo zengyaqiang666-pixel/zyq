@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const output = resolve(process.argv[2] || '_site');
 const modules = [
-  'agent', 'cooking-steps', 'family-recipes', 'festivals',
+  'agent', 'catalog', 'catalog-vegetables', 'catalog-meats', 'catalog-main', 'cooking-steps', 'family-recipes', 'festivals',
   'nutrition', 'pages-api', 'recipe-media', 'recipes',
 ];
 

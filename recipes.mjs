@@ -1,6 +1,7 @@
 import { creatorPosts, photos } from './recipe-media.mjs';
 import { estimateNutrition } from './nutrition.mjs';
 import { familyFoods, familyRecipes } from './family-recipes.mjs';
+import { catalogFoods, catalogPhotos, catalogRecipes } from './catalog.mjs';
 
 export const foods = {
   carrot: ['胡萝卜', '红萝卜'], luffa: ['丝瓜'], ribs: ['排骨', '猪肋排', '肋排', '小排'],
@@ -12,6 +13,7 @@ export const foods = {
   zongzi: ['熟粽子', '粽子'], fish: ['鲈鱼', '海鲈鱼'], ginger: ['生姜', '姜片', '姜'],
   lotus: ['莲藕', '藕'], edamame: ['毛豆仁', '毛豆'], rice: ['大米', '米'],
   ...familyFoods,
+  ...catalogFoods,
 };
 
 const ingredient = (id, qty, unit, note = '', staple = false) => ({ id, qty, unit, note, staple });
@@ -163,7 +165,7 @@ export const recipes = [
       step('一起焖饭', '按电饭锅的白米用水量加水，铺上毛豆和胡萝卜，运行完整的白米程序。', '按程序煮完后，确认毛豆仁已熟软。'),
       step('拌匀', '开盖后把米饭和配菜翻拌均匀，尝味后可加少许盐。', '饭粒松散，毛豆和胡萝卜均匀分布。'),
     ], '电饭锅'),
-  ...familyRecipes.map(({ minutes, difficulty, items, ...recipe }) => ({
+  ...[...familyRecipes, ...catalogRecipes].map(({ minutes, difficulty, items, ...recipe }) => ({
     ...recipe,
     items,
     min: minutes[0],
@@ -172,7 +174,7 @@ export const recipes = [
     difficultyNote: difficulty[1],
     limits: [1, 6],
     servings: 2,
-    photo: photos[recipe.id] ?? null,
+    photo: photos[recipe.id] ?? catalogPhotos[recipe.id] ?? null,
     nutrition: estimateNutrition(items, 2),
     references: creatorPosts[recipe.id] ?? [],
   })),

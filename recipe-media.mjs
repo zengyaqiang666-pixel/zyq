@@ -1,3 +1,15 @@
+const archive = 'https://github.com/Anduin2017/HowToCook';
+const archiveRevision = '58c1b9af7900a9489c340bca39ef94a9a62314b1';
+export function howToCookPhoto(id, category, title, file, note = '', localPrefix = 'catalog/') {
+  const path = [category, title, file].map(encodeURIComponent).join('/');
+  return {
+    src: `/media/${localPrefix}${id}.webp`,
+    href: `${archive}/blob/${archiveRevision}/dishes/${path}`,
+    author: 'HowToCook 贡献者', license: 'Unlicense',
+    licenseHref: `${archive}/blob/${archiveRevision}/LICENSE`, note,
+  };
+}
+
 function commons(id, file, author, license, licensePath, note = '', localPrefix = '') {
   return {
     src: `/media/${localPrefix}${id}.webp`,
@@ -8,6 +20,28 @@ function commons(id, file, author, license, licensePath, note = '', localPrefix 
 }
 
 export const photos = {
+  'luffa-ribs': howToCookPhoto('corn-ribs', 'soup', '玉米排骨汤', '玉米排骨汤.jpeg', '相近做法实拍：胡萝卜排骨汤加玉米的版本。丝瓜版见本站步骤。', 'photo-'),
+  'edamame-rice': commons('edamame-rice', '豆ご飯---2024-05-13.jpg', 'RuinDig/Yuki Uchida', 'CC BY 4.0', 'licenses/by/4.0/', '相近做法实拍：青豆焖饭。按本站做法用毛豆仁和胡萝卜。', 'photo-'),
+  'corn-ribs': howToCookPhoto('corn-ribs', 'soup', '玉米排骨汤', '玉米排骨汤.jpeg', '', 'photo-'),
+  'hand-torn-cabbage': howToCookPhoto('hand-torn-cabbage', 'vegetable_dish', '手撕包菜', '4.jpeg', '图中加了五花肉和辣椒。', 'photo-'),
+  'shiitake-chicken': howToCookPhoto('shiitake-chicken', 'meat_dish', '香菇滑鸡', '香菇滑鸡.jpg', '', 'photo-'),
+  'blanched-shrimp': howToCookPhoto('blanched-shrimp', 'aquatic', '白灼虾', '白灼虾.webp', '实拍为带壳白灼虾，站内用去壳虾仁。', 'photo-'),
+  'cold-kelp': commons('cold-kelp', 'Dasima-salad.jpg', 'Hyeon-Jeong Suk', 'CC BY 2.0', 'licenses/by/2.0/', '图中是凉拌海带的另一种调味。', 'photo-'),
+  'egg-fried-rice': commons('egg-fried-rice', 'Egg Fried Rice.jpg', 'Gaurav Dhwaj Khadka', 'CC BY-SA 4.0', 'licenses/by-sa/4.0/', '图中是鸡蛋炒饭的另一种调味。', 'photo-'),
+  'garlic-broccoli': commons('garlic-broccoli', 'Stir-fried broccoli.jpg', 'Fumikas Sagisavas', 'CC0', 'publicdomain/zero/1.0/', '图中是清炒西兰花。', 'photo-'),
+  'garlic-eggplant': commons('garlic-eggplant', 'Sichuan signature eggplant with garlic sauce.jpg', 'Coolli22', 'CC BY-SA 4.0', 'licenses/by-sa/4.0/', '图中是川式蒜香茄子。', 'photo-'),
+  'laver-egg-soup': commons('laver-egg-soup', '5-Minute Egg Drop Soup-5 (32079790121).jpg', 'Sharon Chen', 'CC BY 2.0', 'licenses/by/2.0/', '图为蛋花汤实拍，站内做法另加紫菜。', 'photo-'),
+  'oyster-lettuce': commons('oyster-lettuce', '202601 炸醬雲吞撈麵配蠔油生菜.jpg', 'Jonashtand', 'CC BY-SA 4.0', 'licenses/by-sa/4.0/', '裁切取原图的蚝油生菜。', 'photo-'),
+  'pepper-pork': commons('pepper-pork', 'Chinjao Rosu (青椒肉絲) (6805698268).jpg', 'pelican', 'CC BY-SA 2.0', 'licenses/by-sa/2.0/', '图中加了笋丝。', 'photo-'),
+  'red-bean-soup': commons('red-bean-soup', 'Redbeansoupdessert.jpg', 'stu_spivack', 'CC BY-SA 2.0', 'licenses/by-sa/2.0/', '', 'photo-'),
+  'scallion-chicken-thigh': commons('scallion-chicken-thigh', 'Pan fried chicken thighs, quinoa and bean risotto, microgreens salad 鳥もも肉の焼き揚げ、キヌアと豆のリゾットもどき、マイクログリーンのサラダ.jpg', 'naotakem', 'CC BY 2.0', 'licenses/by/2.0/', '图为香煎鸡腿，站内做法另加葱段。', 'photo-'),
+  'scallion-noodles': commons('scallion-noodles', 'Shanghai oil noodle.jpg', "HanWei's EXP", 'CC BY-SA 2.0', 'licenses/by-sa/2.0/', '', 'photo-'),
+  'tofu-greens': commons('tofu-greens', "Song dynasty's 'patriotic soup' with tofu.jpg", 'NeoBatfreak', 'CC BY-SA 4.0', 'licenses/by-sa/4.0/', '图中青菜为切碎的做法。', 'photo-'),
+  'wintermelon-shrimp-soup': commons('wintermelon-shrimp-soup', 'Winter melon soup in home.jpg', 'Peachyeung316', 'CC BY-SA 4.0', 'licenses/by-sa/4.0/', '图中用冬瓜盅盛汤，另有杂菜。', 'photo-'),
+  'carrot-egg': commons('carrot-egg', 'Chicken and egg "oyako" donburi, pork and vegetable miso soup, and carrot and egg stir fry 親子丼、豚汁、ニンジンと卵の「しりしり」.jpg', 'naotakem', 'CC BY 2.0', 'licenses/by/2.0/', '裁切取原图的日式胡萝卜炒蛋。', 'photo-'),
+  'tomato-beef-soup': commons('tomato-beef-soup', 'Beef and barley soup with tomatoes and ditalini pasta.jpg', 'jeffreyw', 'CC BY 2.0', 'licenses/by/2.0/', '图中加了麦粒和意面，站内是简版番茄牛肉汤。', 'photo-'),
+  'taiwan-pork-rice': commons('taiwan-pork-rice', 'Lurou fan(Taiwanese cuisine).jpg', 'Jzest', 'CC BY-SA 2.5', 'licenses/by-sa/2.5/', '', 'photo-'),
+  'carrot-ribs': howToCookPhoto('corn-ribs', 'soup', '玉米排骨汤', '玉米排骨汤.jpeg', '成品参考为加玉米的胡萝卜排骨汤。', 'photo-'),
   'fried-luffa': commons('fried-luffa', 'Phat buap.jpg', 'Takeaway', 'CC BY-SA 3.0', 'licenses/by-sa/3.0/', '图中是加鸡蛋的版本。'),
   'tomato-egg': commons('tomato-egg', 'Hunan cuisine, stir-fried tomato with eggs.jpg', 'Huangdan2060', 'CC BY 3.0', 'licenses/by/3.0/'),
   'potato-carrot': commons('potato-carrot', 'Spicy stir-fried potato and carrot (4105702396).jpg', 'pelican', 'CC BY-SA 2.0', 'licenses/by-sa/2.0/', '图中是切丁加辣椒的版本。'),

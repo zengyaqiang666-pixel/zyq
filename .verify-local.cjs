@@ -161,7 +161,7 @@ async function main() {
     const searches = await page.locator('#recipe-results .platform-links a').evaluateAll((links) =>
       links.map((link) => [new URL(link.href).hostname, decodeURIComponent(link.href), link.target])
     );
-    assert.deepEqual(searches.map(([host]) => host), ['www.xiaohongshu.com', 's.weibo.com', 'www.douyin.com']);
+    assert.deepEqual(searches.map(([host]) => host), ['www.xiaohongshu.com', 's.weibo.com', 'www.douyin.com', 'search.bilibili.com']);
     assert(searches.every(([, href, target]) => href.includes('西红柿炒鸡蛋 做法') && target === '_blank'));
     await page.getByRole('link', { name: '我的收藏' }).click();
     await page.getByRole('heading', { name: '还没有收藏的菜谱' }).waitFor();

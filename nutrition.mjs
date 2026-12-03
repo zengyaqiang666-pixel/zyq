@@ -1,6 +1,27 @@
 // USDA FoodData Central SR Legacy (April 2018). Values per 100 g edible portion:
 // [kcal, protein g, carbohydrate g, fat g]. Numeric comments are FDC record IDs.
 const per100g = {
+  // Common generic food entries and representative package values (per 100 g).
+  choySum: [20, 1.6, 3, 0.2], spinach: [23, 2.9, 3.6, 0.4], waterSpinach: [19, 2.6, 3.1, 0.2],
+  celery: [14, 0.7, 3, 0.2], cauliflower: [25, 1.9, 5, 0.3], vermicelli: [351, 0.2, 86, 0.1],
+  napa: [16, 1.2, 3.2, 0.2], sesamePaste: [595, 17, 21, 54], celtuce: [18, 0.9, 3.7, 0.3],
+  ume: [200, 1, 49, 0.2], zucchini: [17, 1.2, 3.1, 0.3], onion: [40, 1.1, 9.3, 0.1],
+  mushroom: [28, 2.8, 4.9, 0.3], belly: [518, 9.3, 0, 53], cookingWine: [46, 0, 1.5, 0],
+  darkSoy: [60, 5, 10, 0], rockSugar: [387, 0, 100, 0], driedChili: [282, 13, 50, 14],
+  leek: [32, 1.8, 7.3, 0.2], daikon: [18, 0.6, 4.1, 0.1], brisket: [240, 18, 0, 18],
+  blackPepper: [251, 10.4, 64, 3.3], cilantro: [23, 2.1, 3.7, 0.5], stock: [10, 1, 0.6, 0.4],
+  stickyBeanPaste: [175, 4, 30, 4], duck: [202, 18, 0, 14], beer: [43, 0.5, 3.6, 0],
+  tofuSheet: [145, 16, 4, 7.5], snowPea: [42, 2.8, 7.6, 0.2], sausage: [415, 18, 10, 34],
+  shank: [202, 21, 0, 13], starAnise: [337, 18, 50, 16], chiliOil: [884, 0, 0, 100],
+  butter: [717, 0.9, 0.1, 81.1], mandarinFish: [97, 17.7, 0, 2.3], bream: [127, 18, 0, 5.6],
+  clam: [74, 12.8, 2.6, 1], carp: [127, 17.8, 0, 5.6], tangerinePeel: [350, 5, 80, 2],
+  lamb: [206, 20, 0, 14], tremella: [284, 10, 74, 1], lotusSeed: [332, 15.4, 64.5, 2],
+  salmon: [208, 20.4, 0, 13.4], gochujang: [220, 4, 44, 3], wheatNoodles: [240, 8, 49, 1],
+  ham: [145, 21, 1.5, 5.5], bean: [31, 1.8, 7, 0.2], flour: [364, 10.3, 76.3, 1],
+  tartShell: [518, 7, 43, 36], cream: [340, 2.8, 2.8, 36], milk: [61, 3.2, 4.8, 3.3],
+  taro: [112, 1.5, 26.5, 0.2], boiledYolk: [322, 15.9, 3.6, 26.5], powderSugar: [389, 0, 100, 0],
+  lowGlutenFlour: [362, 8.2, 78, 0.9], sesameOil: [884, 0, 0, 100], sesame: [573, 17.7, 23.4, 49.7],
+  chiliPowder: [282, 13.5, 50, 14.3], milletChili: [40, 1.9, 8.8, 0.4],
   carrot: [41, 0.93, 9.58, 0.24], // 170393
   luffa: [20, 1.2, 4.35, 0.2], // 168414
   ribs: [277, 15.47, 0, 23.4], // 167853
@@ -67,8 +88,9 @@ const packaged = {
   },
 };
 const gramsPerItem = { carrot: 61, luffa: 178, egg: 50, tomato: 123, potato: 213, cucumber: 301, corn: 102 };
+const packagedEstimateIds = new Set('beanPaste laver ume vermicelli stock stickyBeanPaste sausage gochujang wheatNoodles ham tartShell cookingWine chiliOil'.split(' '));
 const seasoningGramsForTwo = { oil: 10, soy: 10, vinegar: 5 };
-const edibleFraction = { ribs: 0.6, fish: 0.6, wing: 0.6 };
+const edibleFraction = { ribs: 0.6, fish: 0.6, wing: 0.6, mandarinFish: 0.6, bream: 0.6, carp: 0.6, duck: 0.6 };
 
 function rounded([kcal, protein, carbs, fat], factor) {
   const grams = (value) => Math.round(value * factor * 10) / 10;
@@ -101,8 +123,8 @@ export function estimateNutrition(items, baseServings, servings = baseServings) 
   if (oil) assumptions.push(`按用油 ${(oil.qty ?? seasoningGramsForTwo.oil * baseServings / 2) * ratio} 克计。`);
   if (items.some(({ id }) => Object.hasOwn(edibleFraction, id))) assumptions.push('带骨食材按约六成可食部分计算。');
   if (items.some(({ id }) => id === 'cola')) assumptions.push('按全部可乐和用油计入，实际热量会随剩余酱汁变化。');
-  if (items.some(({ id }) => id === 'beanPaste' || id === 'laver')) {
-    assumptions.push('豆瓣酱和干紫菜按常见包装营养值估算。');
+  if (items.some(({ id }) => packagedEstimateIds.has(id))) {
+    assumptions.push('加工食材、酱料和酒类按常见包装营养值估算。');
     source = { ...source, label: 'USDA FoodData Central 及常见包装营养值' };
   }
   if (items.some(({ id }) => Object.hasOwn(packaged, id))) assumptions.push('实际数值请参考手头的包装。');
