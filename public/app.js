@@ -673,7 +673,8 @@ function imageCredit(recipe) {
   const { author, href, license, licenseHref, note } = recipe.photo;
   const link = (label, url) => `<a class="text-link" href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)}</a>`;
   const licenseText = licenseHref ? link(license, licenseHref) : escape(license);
-  return `<p class="photo-credit label-dim">参考配图 ${link(author, href)} · ${licenseText} · 已调整尺寸或格式${note ? `。${escape(note)}` : ''}</p>`;
+  const credit = [link(author, href), licenseText, '已调整尺寸或格式'].filter(Boolean).join(' · ');
+  return `<p class="photo-credit label-dim">参考配图 ${credit}${note ? `。${escape(note)}` : ''}</p>`;
 }
 
 function nutritionPanel(recipe) {

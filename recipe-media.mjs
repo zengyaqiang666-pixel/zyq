@@ -20,7 +20,11 @@ function commons(id, file, author, license, licensePath, note = '', localPrefix 
 }
 
 export const photos = {
-  'luffa-ribs': howToCookPhoto('corn-ribs', 'soup', '玉米排骨汤', '玉米排骨汤.jpeg', '相近做法实拍：胡萝卜排骨汤加玉米的版本。丝瓜版见本站步骤。', 'photo-'),
+  'luffa-ribs': {
+    src: '/media/photo-luffa-ribs.webp',
+    href: 'https://i2.chuimg.com/f8cbbc5a87af11e6b87c0242ac110003_751w_557h.jpg',
+    author: 'Julodia（下厨房）',
+  },
   'edamame-rice': commons('edamame-rice', '豆ご飯---2024-05-13.jpg', 'RuinDig/Yuki Uchida', 'CC BY 4.0', 'licenses/by/4.0/', '相近做法实拍：青豆焖饭。按本站做法用毛豆仁和胡萝卜。', 'photo-'),
   'corn-ribs': howToCookPhoto('corn-ribs', 'soup', '玉米排骨汤', '玉米排骨汤.jpeg', '', 'photo-'),
   'hand-torn-cabbage': howToCookPhoto('hand-torn-cabbage', 'vegetable_dish', '手撕包菜', '4.jpeg', '图中加了五花肉和辣椒。', 'photo-'),
@@ -41,7 +45,11 @@ export const photos = {
   'carrot-egg': commons('carrot-egg', 'Chicken and egg "oyako" donburi, pork and vegetable miso soup, and carrot and egg stir fry 親子丼、豚汁、ニンジンと卵の「しりしり」.jpg', 'naotakem', 'CC BY 2.0', 'licenses/by/2.0/', '裁切取原图的日式胡萝卜炒蛋。', 'photo-'),
   'tomato-beef-soup': commons('tomato-beef-soup', 'Beef and barley soup with tomatoes and ditalini pasta.jpg', 'jeffreyw', 'CC BY 2.0', 'licenses/by/2.0/', '图中加了麦粒和意面，站内是简版番茄牛肉汤。', 'photo-'),
   'taiwan-pork-rice': commons('taiwan-pork-rice', 'Lurou fan(Taiwanese cuisine).jpg', 'Jzest', 'CC BY-SA 2.5', 'licenses/by-sa/2.5/', '', 'photo-'),
-  'carrot-ribs': howToCookPhoto('corn-ribs', 'soup', '玉米排骨汤', '玉米排骨汤.jpeg', '成品参考为加玉米的胡萝卜排骨汤。', 'photo-'),
+  'carrot-ribs': {
+    src: '/media/photo-carrot-ribs.webp',
+    href: 'https://i2.chuimg.com/4aec33c4888d11e6a9a10242ac110002_640w_640h.jpg',
+    author: '下厨房图片原址',
+  },
   'fried-luffa': commons('fried-luffa', 'Phat buap.jpg', 'Takeaway', 'CC BY-SA 3.0', 'licenses/by-sa/3.0/', '图中是加鸡蛋的版本。'),
   'tomato-egg': commons('tomato-egg', 'Hunan cuisine, stir-fried tomato with eggs.jpg', 'Huangdan2060', 'CC BY 3.0', 'licenses/by/3.0/'),
   'potato-carrot': commons('potato-carrot', 'Spicy stir-fried potato and carrot (4105702396).jpg', 'pelican', 'CC BY-SA 2.0', 'licenses/by-sa/2.0/', '图中是切丁加辣椒的版本。'),
