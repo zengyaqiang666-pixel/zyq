@@ -1,3 +1,5 @@
+import { setupPhotoInput } from './photo-ingredients.js';
+
 const main = document.querySelector('main');
 const pagesMode = document.documentElement.dataset.runtime === 'pages';
 const mediaURL = (path) => new URL(path.replace(/^\//, ''), import.meta.url).href;
@@ -137,7 +139,7 @@ function updateResume() {
 function photoFrame(recipe, className, eager = false) {
   if (!recipe.photo) return '';
   return `<div class="dish-photo ${className}"><img src="${escape(mediaURL(recipe.photo.src))}"
-    alt="${escape(`成品实拍：${recipe.title}${recipe.photo.note ? `，${recipe.photo.note}` : ''}`)}" ${eager ? '' : 'loading="lazy"'} decoding="async"></div>`;
+    alt="${escape(`成品参考：${recipe.title}${recipe.photo.note ? `，${recipe.photo.note}` : ''}`)}" ${eager ? '' : 'loading="lazy"'} decoding="async"></div>`;
 }
 
 function sourceLabels(recipe) {
@@ -151,6 +153,7 @@ function platformLinks(query) {
     ['小红书', `https://www.xiaohongshu.com/search_result?keyword=${keyword}`],
     ['微博', `https://s.weibo.com/weibo?q=${keyword}`],
     ['抖音', `https://www.douyin.com/search/${keyword}`],
+    ['哔哩哔哩', `https://search.bilibili.com/all?keyword=${keyword}`],
   ];
   return `<ul class="platform-links">${links.map(([name, href]) =>
     `<li><a class="filter" href="${escape(href)}" target="_blank" rel="noopener noreferrer">在${name}搜 <span aria-hidden="true">↗</span></a></li>`
@@ -465,8 +468,21 @@ function showHome(revision) {
         <div class="composer">
           <label class="sr-only" for="question">说说现有食材或输入菜名</label>
           <textarea id="question" name="message" rows="3" maxlength="600" required placeholder="比如：三根胡萝卜、一个丝瓜、一个排骨">${escape(promptDraft)}</textarea>
+          <button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别</button>
           <button id="send" class="btn">问搭子 <span aria-hidden="true">↗</span></button>
         </div>
+        <section id="pantry-photo" class="pantry-photo" aria-label="拍照识别食材" hidden>
+          <div class="photo-controls">
+            <div class="photo-actions"><button type="button" class="example" id="take-photo">拍一张</button><button type="button" class="example" id="choose-photo">选照片</button></div>
+            <button id="photo-close" class="photo-close" type="button" aria-label="关闭拍照识别">×</button>
+          </div>
+          <input type="file" id="photo-camera" accept="image/*" capture="environment" hidden>
+          <input type="file" id="photo-gallery" accept="image/*" hidden>
+          <img id="photo-preview" alt="待识别的食材照片" hidden>
+          <p class="photo-status" id="photo-status" role="status"></p>
+          <div id="photo-candidates" class="photo-candidates"></div>
+          <button id="photo-use" type="button" class="btn" hidden>填入输入框</button>
+        </section>
       </form>
       <div class="examples">
         <button class="example" type="button" data-example="pantry">试试胡萝卜、丝瓜和排骨</button>
@@ -490,6 +506,7 @@ function showHome(revision) {
     event.preventDefault();
     ask(question.value);
   });
+  setupPhotoInput(document.querySelector('#pantry-photo'), question);
   document.querySelectorAll('[data-example]').forEach((button) => button.addEventListener('click', () => {
     ask(button.dataset.example === 'pantry' ? example : '番茄炒蛋怎么做？');
   }));
@@ -557,7 +574,7 @@ async function showRecipes(params, revision) {
     const shelf = visible.length ? `<div class="shelf">${visible.map((recipe) => tile(recipe)).join('')}</div>`
       : `<div class="panel"><h2>没有找到匹配的菜</h2><p>${difficulty ? `<a class="text-link" href="${searchURL(query, selected, '')}">不限难度再找找</a>，或者` : '换成菜名简称或主料，也可以'}<a class="text-link" href="#recipes">查看全部菜谱</a>。</p></div>`;
     const external = query ? `<section class="recipe-platform-search"><h2>去平台找「${escape(query)}」的做法</h2>${platformLinks(query)}</section>` : '';
-    container.innerHTML = shelf + external;
+    container.innerHTML = (visible.length ? `<p class="recipe-count label-dim">${visible.length === result.total ? `共 ${result.total} 道菜谱` : `找到 ${visible.length} 道菜谱`}</p>` : '') + shelf + external;
   } catch (error) {
     if (revision === routeRevision) document.querySelector('#recipe-results').innerHTML = status(error.message, true);
   }
@@ -704,7 +721,7 @@ async function showRecipe(id, params, revision) {
       <p>${escape(recipe.summary)} · ${duration(recipe)} · ${escape(recipe.gear)}${recipe.nutrition ? ` · <span class="tile-calories">${calories(recipe.nutrition)}</span>` : ''}</p>
       <p><strong>${difficultyText(recipe.difficulty)}</strong> · ${escape(recipe.difficultyNote)}</p>
       <div class="recipe-save">${favoriteButton(recipe)}<a class="text-link" href="#references-title" data-reference-jump>看博主做法 <span aria-hidden="true">↓</span></a></div></div>
-      ${photoFrame(recipe, 'detail-photo', true)}
+      ${photoFrame(recipe, 'detail-photo', true)}${recipe.photo?.note ? `<p class="dish-photo-note label-dim">${escape(recipe.photo.note)}</p>` : ''}
     </header>
     <div class="detail-grid">
       <div class="detail-side"><section class="panel">
