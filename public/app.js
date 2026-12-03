@@ -246,7 +246,7 @@ function updateChat() {
       <div class="chat-log" role="log" aria-label="对话记录" tabindex="0"></div>
       <form class="follow" id="follow-form">
         <label class="sr-only" for="follow-input">继续对话</label>
-        <input id="follow-input" name="message" maxlength="600" required>
+        <input id="follow-input" name="message" maxlength="600" placeholder="说说你想怎么做…" enterkeyhint="send" required>
         <button class="btn">继续问</button>
       </form>`;
     const followForm = chat.querySelector('#follow-form');
@@ -571,7 +571,7 @@ function showHome(revision) {
   </section>
   <section class="chat" id="chat" aria-label="与搭子对话" hidden></section>
   <section class="section" id="fresh">
-    <div class="section-head"><h2>常做的家常菜</h2><a class="text-link" href="#recipes">查看全部菜谱 <span aria-hidden="true">↗</span></a></div>
+    <div class="section-head"><h2>下饭硬菜</h2><a class="text-link" href="#recipes">查看全部菜谱 <span aria-hidden="true">↗</span></a></div>
     <div class="shelf" id="spotlight"><p class="label-dim">正在载入菜谱…</p></div>
   </section>`;
   const question = document.querySelector('#question');
@@ -587,10 +587,10 @@ function showHome(revision) {
   updateChat();
   api('/api/recipes').then(({ recipes }) => {
     if (revision !== routeRevision) return;
-    const selection = ['mapo-tofu', 'fried-luffa', 'lotus-ribs'];
-    document.querySelector('#spotlight').innerHTML = selection.map((id) => {
+    const featured = ['mapo-tofu', 'sweet-sour-ribs', 'big-plate-chicken'];
+    document.querySelector('#spotlight').innerHTML = featured.flatMap((id) => {
       const recipe = recipes.find((item) => item.id === id);
-      return tile(recipe, recipe.servings, true);
+      return recipe ? [tile(recipe, recipe.servings, true)] : [];
     }).join('');
   }).catch((error) => {
     if (revision === routeRevision) document.querySelector('#spotlight').innerHTML = status(error.message, true);
@@ -620,14 +620,18 @@ async function showRecipes(params, revision) {
     if (level) next.set('difficulty', level);
     return `#recipes${next.size ? `?${next}` : ''}`;
   }
-  view.innerHTML = `<form class="search" id="search"><label class="sr-only" for="q">菜名或主料</label><input id="q" type="search" name="q" maxlength="120" placeholder="例如：西红柿炒鸡蛋" value="${escape(query)}"><button class="btn">搜索菜谱</button></form>
-    <div class="filters" role="group" aria-label="按菜谱类型筛选">${groups.map((group) => `<button class="filter" data-group="${group}" aria-pressed="${selected === group}">${group || '全部'}</button>`).join('')}</div>
-    <div class="difficulty-filter">
-      <label for="difficulty">难度指数</label>
-      <select id="difficulty">
-        <option value="">不限难度</option>
-        ${Object.keys(difficultyLabels).map((level) => `<option value="${level}"${level === difficulty ? ' selected' : ''}>${difficultyText(level)}</option>`).join('')}
-      </select>
+  view.innerHTML = `<div class="recipe-tools">
+      <form class="search" id="search"><label class="sr-only" for="q">菜名或主料</label><input id="q" type="search" name="q" maxlength="120" placeholder="例如：西红柿炒鸡蛋" value="${escape(query)}" enterkeyhint="search"><button class="btn">搜索菜谱</button></form>
+      <div class="refine-recipes">
+        <div class="filters" role="group" aria-label="按菜谱类型筛选">${groups.map((group) => `<button class="filter" data-group="${group}" aria-pressed="${selected === group}">${group || '全部'}</button>`).join('')}</div>
+        <div class="difficulty-filter">
+          <label for="difficulty">难度指数</label>
+          <select id="difficulty">
+            <option value="">不限难度</option>
+            ${Object.keys(difficultyLabels).map((level) => `<option value="${level}"${level === difficulty ? ' selected' : ''}>${difficultyText(level)}</option>`).join('')}
+          </select>
+        </div>
+      </div>
     </div>
     <div id="recipe-results">${status('正在载入菜谱…')}</div>`;
   const input = document.querySelector('#q');
