@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="page-type" content="software">
   <meta name="site-kind" content="software">
-  <meta name="theme-color" content="#faf8f1">
+  <meta name="theme-color" content="#f6f4ed">
   <title>灶边搭子｜今天做什么？</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.js"></script>
@@ -15,19 +15,19 @@
   <header class="top">
     <div class="wrap top-inner">
       <a class="brand" href="#home" aria-label="灶边搭子首页"><span class="brand-mark" aria-hidden="true"></span><span>灶边搭子</span></a>
-      <a id="resume" href="#home" class="resume" hidden>继续做菜 <span aria-hidden="true">↗</span></a>
+      <nav class="dock" aria-label="主导航">
+        <div class="dock-links">
+          <a href="#home" data-nav="home"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-chat"></span></span><span>问搭子</span></a>
+          <a href="#recipes" data-nav="recipes"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-book"></span></span><span>查菜谱</span></a>
+          <a href="#circle" data-nav="circle"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-circle"></span></span><span>小圈</span></a>
+          <a href="#favorites" data-nav="favorites"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-heart"></span></span><span>我的收藏</span></a>
+        </div>
+      </nav>
+      <a id="resume" href="#home" class="resume" hidden>继续做菜</a>
     </div>
   </header>
   <main id="main" class="wrap" tabindex="-1"></main>
   <footer class="wrap foot"><span>灶边搭子</span></footer>
-  <nav class="dock" aria-label="主导航">
-    <div class="dock-links">
-      <a href="#home" data-nav="home"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-chat"></span></span><span>问搭子</span></a>
-      <a href="#recipes" data-nav="recipes"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-book"></span></span><span>查菜谱</span></a>
-      <a href="#circle" data-nav="circle"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-circle"></span></span><span>小圈</span></a>
-      <a href="#favorites" data-nav="favorites"><span class="dock-glyph" aria-hidden="true"><span class="nav-icon icon-heart"></span></span><span>我的收藏</span></a>
-    </div>
-  </nav>
   <details class="sprite" id="sprite" hidden>
     <summary aria-label="打开小精灵对话">
       <img src="./media/kitchen-sprite.png" width="56" height="56" alt="" draggable="false">

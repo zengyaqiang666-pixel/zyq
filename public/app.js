@@ -222,9 +222,9 @@ function spriteReply(deepseek) {
   return `<p class="label-dim sprite-reply">${message}</p>`;
 }
 
-function chatResults(items, title, renderCard) {
+function chatResults(items, title, renderCard, open = false) {
   if (!items?.length) return '';
-  return `<details class="chat-results" ${items.length === 1 ? 'open' : ''}>
+  return `<details class="chat-results" ${open || items.length === 1 ? 'open' : ''}>
     <summary>${title} <span>${items.length}</span></summary>
     <div class="shelf">${items.map((item) => renderCard(item)).join('')}</div>
   </details>`;
@@ -289,15 +289,16 @@ function updateChat() {
     entry.responseValue = value;
     response.innerHTML = `<div class="chat-bubble${error ? ' chat-error' : ''}">
       ${error ? `<p>${escape(error)}</p>` : reply ? `
+        ${reply.flavor ? `<p class="chat-taste"><span class="tag">${escape(reply.flavor)}</span></p>` : ''}
         ${reply.message ? `<p>${escape(reply.message)}</p>` : ''}
-        ${chatResults(reply.options, '查看配菜建议', optionCard)}
-        ${chatResults(reply.recipes, '查看菜谱', tile)}
+        ${chatResults(reply.options, '查看配菜建议', optionCard, Boolean(reply.flavor))}
+        ${chatResults(reply.recipes, '查看菜谱', tile, Boolean(reply.flavor))}
         ${reply.festivalId ? `<a class="text-link chat-menu-link" href="${festivalURL(reply.festivalId)}">查看节日菜单 ↗</a>` : ''}
         ${spriteReply(reply.deepseek)}
       ` : `<p class="chat-pending"><span aria-hidden="true"></span>${mode === 'sprite' ? '小精灵正在查菜谱…' : '正在查看菜谱和用量…'}</p>`}
     </div>`;
   }
-  chat.querySelector('#follow-input').placeholder = agentState.pending ? '补充大致用量' : '补充食材、份数或继续问';
+  chat.querySelector('#follow-input').placeholder = agentState.pending ? '补充用量，也可以换个口味' : '补充食材、人数，或换个口味';
   chat.querySelector('#follow-form button').disabled = asking;
   chat.querySelector('#reset').disabled = asking;
   const latest = log.lastElementChild;
@@ -418,9 +419,10 @@ function setupSprite() {
 
   const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
   function bounds() {
+    const limit = getComputedStyle(dock).position === 'fixed' ? dock.getBoundingClientRect().top : window.innerHeight;
     return {
       right: Math.max(inset, document.documentElement.clientWidth - handle.offsetWidth - inset),
-      bottom: Math.max(inset, dock.getBoundingClientRect().top - handle.offsetHeight - inset),
+      bottom: Math.max(inset, limit - handle.offsetHeight - inset),
     };
   }
 
@@ -529,14 +531,21 @@ function showHome(revision) {
   main.innerHTML = `<section class="hero" aria-labelledby="home-title">
     <div class="workbench">
       <h1 id="home-title">今天做什么？</h1>
-      <p class="lede">手头有什么，就用什么做一顿。<br class="home-lede-break"> 想做哪道菜，也可以直接问。</p>
+      <p class="lede" id="pantry-help">说说冰箱里有什么、今天想吃什么口味。也可以直接问一道菜的做法。</p>
       <form class="ask" id="ask">
         <div class="composer">
-          <label class="sr-only" for="question">说说现有食材或输入菜名</label>
-          <textarea id="question" name="message" rows="2" maxlength="600" required placeholder="比如：胡萝卜、丝瓜、300 克排骨">${escape(promptDraft)}</textarea>
+          <label class="composer-label" for="question">手头食材与口味</label>
+          <textarea id="question" name="message" rows="2" maxlength="600" required aria-describedby="pantry-help" placeholder="例如，有鸡腿和土豆，想吃香辣咸口的菜">${escape(promptDraft)}</textarea>
+          <div class="taste-shortcuts" role="group" aria-label="添加口味到输入框">
+            <button class="example" type="button" data-taste="清淡一点"><span>清淡</span></button>
+            <button class="example" type="button" data-taste="辣一点"><span>香辣</span></button>
+            <button class="example" type="button" data-taste="咸香一点"><span>咸香</span></button>
+            <button class="example" type="button" data-taste="酸甜口"><span>酸甜</span></button>
+            <button class="example" type="button" data-taste="蒜香一点"><span>蒜香</span></button>
+          </div>
           <div class="composer-actions">
             <button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别</button>
-            <button id="send" class="btn">问搭子 <span aria-hidden="true">↗</span></button>
+            <button id="send" class="btn">问搭子</button>
           </div>
         </div>
         <section id="pantry-photo" class="pantry-photo" aria-label="拍照识别食材" hidden>
@@ -565,17 +574,26 @@ function showHome(revision) {
       </div>
       <div class="feature-label">
         <div><h2>油焖大虾</h2><p>16–23 分钟 <span aria-hidden="true">·</span> 焖炖</p></div>
-        <span class="feature-action">看做法 <span aria-hidden="true">↗</span></span>
+        <span class="feature-action">看做法</span>
       </div>
     </a>
   </section>
   <section class="chat" id="chat" aria-label="与搭子对话" hidden></section>
   <section class="section" id="fresh">
-    <div class="section-head"><h2>下饭硬菜</h2><a class="text-link" href="#recipes">查看全部菜谱 <span aria-hidden="true">↗</span></a></div>
+    <div class="section-head"><h2>下饭硬菜</h2><a class="text-link" href="#recipes">查看全部菜谱</a></div>
     <div class="shelf" id="spotlight"><p class="label-dim">正在载入菜谱…</p></div>
   </section>`;
   const question = document.querySelector('#question');
   question.addEventListener('input', () => { promptDraft = question.value; });
+  document.querySelectorAll('[data-taste]').forEach((button) => button.addEventListener('click', () => {
+    const text = question.value.trimEnd();
+    const taste = button.dataset.taste;
+    const separator = text && !/[，。；、,\n]$/.test(text) ? '，' : '';
+    if (!text.endsWith(taste) && text.length + separator.length + taste.length <= question.maxLength) {
+      question.value = promptDraft = `${text}${separator}${taste}`;
+    }
+    question.focus();
+  }));
   document.querySelector('#ask').addEventListener('submit', (event) => {
     event.preventDefault();
     ask(question.value);

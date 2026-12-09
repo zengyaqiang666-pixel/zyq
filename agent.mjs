@@ -11,6 +11,69 @@ const amount = `(${numeric})\\s*(${units})(?!个人)`;
 const clause = /[，。！？、,;；\n]/;
 const missingPrefix = /(?:没有|没|缺|不放|不要|过敏|不吃|不能吃|忌口)(?:任何|一点|食用)?\s*$/;
 
+const tasteLabels = { light: '清淡', spicy: '香辣', savory: '咸香', sweetSour: '酸甜', garlicky: '蒜香', mild: '不辣' };
+const tastePattern = /(?<reset>口味不限|不限口味|不挑口味|什么口味都行)|(?<mild>(?:不吃|不想吃|不能吃|不放|不要(?:吃|太)?|别(?:吃|太)?|少放|少|不太|不|忌)(?:麻|香|辛)?辣(?![椒酱油粉子]))|(?<light>清淡|清爽|少油(?:少盐)?|少盐|(?:不要|别|不)太咸)|(?<spicy>香辣|麻辣|酸辣|辣(?![椒酱油粉子]))|(?<savory>咸口|咸香|咸鲜|酱香|重口(?:味)?|咸(?:一点|一些|点|些|的|味))|(?<sweetSour>酸甜|甜酸|糖醋)|(?<garlicky>蒜香|蒜味)/g;
+const spicySeasonings = new Set(['beanPaste', 'driedChili', 'chiliOil', 'chiliPowder', 'milletChili', 'gochujang']);
+const lightDishes = new Set(`fried-luffa tomato-egg carrot-egg potato-carrot cucumber tofu-greens broccoli-chicken
+  edamame-rice garlic-broccoli blanched-shrimp steamed-egg blanched-choy-sum spinach-eggs garlic-water-spinach
+  garlic-celery cold-celtuce zucchini-eggs onion-eggs cold-shredded-chicken wintermelon-pork-rolls steamed-fish scallion-mandarin-fish
+  fish-tofu-stew salmon-rice tomato-egg-noodle-soup`.split(/\s+/));
+const savoryDishes = new Set(`hand-torn-cabbage oyster-lettuce scallion-chicken-thigh shiitake-chicken pepper-pork
+  scallion-noodles three-earth-delights cabbage-egg-vermicelli roasted-garlic-eggplant braised-wintermelon oyster-mushrooms
+  red-braised-pork cantonese-brisket black-pepper-beef taiwan-pork-rice celery-tofu-pork snow-peas-sausage stuffed-green-peppers
+  braised-beef-shank potato-braised-ribs potato-pepper-pork oil-braised-shrimp butter-seared-shrimp ham-rice-balls gyudon
+  steamed-green-bean-noodles`.split(/\s+/));
+const sweetSourDishes = new Set(`kung-pao-chicken smashed-peppers sugar-tomatoes sesame-napa sweet-sour-ribs
+  sweet-sour-crispy-pork sichuan-garlic-eggplant sweet-sour-carp`.split(/\s+/));
+const garlickyDishes = new Set(`garlic-broccoli garlic-eggplant garlic-water-spinach garlic-celery roasted-garlic-eggplant
+  oyster-lettuce blanched-choy-sum oyster-mushrooms cold-kelp cold-celtuce cold-shredded-chicken sichuan-garlic-eggplant
+  butter-seared-shrimp`.split(/\s+/));
+
+function parseTastes(text, previous) {
+  const tastes = new Set(Array.isArray(previous) ? previous.filter((taste) => Object.hasOwn(tasteLabels, taste)) : []);
+  const changes = [...text.matchAll(tastePattern)];
+  if (changes.length && /改成|改吃|换成|换个|这次想吃/.test(text)) {
+    for (const taste of tastes) if (taste !== 'mild') tastes.delete(taste);
+  }
+  for (const { groups } of changes) {
+    if (groups.reset) tastes.clear();
+    if (groups.light) {
+      tastes.delete('spicy');
+      tastes.delete('savory');
+      tastes.add('light');
+    }
+    if (groups.spicy) {
+      tastes.delete('light');
+      tastes.delete('mild');
+      tastes.add('spicy');
+    }
+    if (groups.savory) {
+      tastes.delete('light');
+      tastes.add('savory');
+    }
+    if (groups.mild) {
+      tastes.delete('spicy');
+      tastes.add('mild');
+    }
+    if (groups.sweetSour) tastes.add('sweetSour');
+    if (groups.garlicky) tastes.add('garlicky');
+  }
+  return [...tastes];
+}
+
+function matchesTastes(recipe, tastes) {
+  const spicy = recipe.items.some((item) => spicySeasonings.has(item.id));
+  const matches = {
+    light: !spicy && (lightDishes.has(recipe.id) || recipe.group === '煲汤'),
+    spicy,
+    savory: spicy || savoryDishes.has(recipe.id),
+    sweetSour: sweetSourDishes.has(recipe.id),
+    garlicky: garlickyDishes.has(recipe.id),
+    mild: !spicy,
+  };
+  return tastes.every((taste) => matches[taste]);
+}
+
 function number(text) {
   if (!text) return null;
   if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
@@ -121,8 +184,8 @@ function evaluate(dishes, pantry, servings) {
   };
 }
 
-function recommendations(pantry, servings, maxMinutes) {
-  const pool = recipes.filter((recipe) => recipe.min <= maxMinutes && recipe.items.some((item) => !item.staple && pantry[item.id] && !pantry[item.id].excluded));
+function recommendations(pantry, servings, maxMinutes, candidates) {
+  const pool = candidates.filter((recipe) => recipe.min <= maxMinutes && recipe.items.some((item) => !item.staple && pantry[item.id] && !pantry[item.id].excluded));
   const singles = pool.map((recipe) => evaluate([recipe], pantry, servings)).filter(Boolean).sort((a, b) => b.score - a.score);
   const combos = [];
   for (const [index, dish] of pool.entries()) {
@@ -157,13 +220,15 @@ export function cookingTip(text) {
 
 export function runAgent(text, previous = {}) {
   const clean = text.trim().replace(/[０-９]/g, (character) => String.fromCharCode(character.charCodeAt(0) - 65248));
-  if (/推荐.*快手|快手菜.*推荐/.test(clean)) {
+  const withoutTaste = clean.replace(tastePattern, '');
+  const tasteChange = clean !== withoutTaste;
+  if (!tasteChange && /推荐.*快手|快手菜.*推荐/.test(clean)) {
     const quick = recipes.filter((recipe) => recipe.group === '快手炒菜').sort((a, b) => a.max - b.max).slice(0, 3);
     return { kind: 'search', message: '这三道菜都能在约 20 分钟内做好，点开看看手边的食材够不够。', recipes: quick, state: previous };
   }
   const lookup = /怎么做|如何做|怎样做|的做法|菜谱|想学|教我做|怎么炒|怎么烧/.test(clean) && !/可以做什么|能做什么|想用|家里有/.test(clean);
   const direct = findRecipes(clean);
-  const asksForAdvice = /太软|太咸|太淡|太硬|出水|不好吃|煮烂|改进|怎么调整|不入味|没味|鸡蛋.*老|排骨.*柴/.test(clean);
+  const asksForAdvice = /太软|太咸|太淡|太硬|出水|不好吃|煮烂|改进|怎么调整|不入味|没味|鸡蛋.*老|排骨.*柴/.test(withoutTaste);
   const asksAboutSteps = /火候|[大中小]火|多大火|煮多久|蒸多久|炒多久|炖多久|多长时间|要多久|第[一二三四五六1-6]步|多少克|食材用量/.test(clean);
   const recipe = direct[0] || byId(previous.recipeId);
   if (recipe && asksAboutSteps && !asksForAdvice && !previous.pending && !/家里有|可以做什么|能做什么/.test(clean)) {
@@ -192,7 +257,7 @@ export function runAgent(text, previous = {}) {
       recipes: festival.recipes, state: previous,
     };
   }
-  if ((lookup || (direct[0]?.title === clean && !previous.pending)) && !/太软|太咸|太硬|改进|出水/.test(clean)) {
+  if (((lookup && (!tasteChange || direct.length)) || (direct[0]?.title === clean && !previous.pending)) && !/太软|太咸|太硬|改进|出水/.test(withoutTaste)) {
     return direct.length
       ? { kind: 'search', message: `找到「${direct[0].title}」。点开可以核对用量并逐步跟做。`, recipes: direct.slice(0, 4), state: { ...previous, recipeId: direct[0].id } }
       : { kind: 'search', message: '内置菜谱里暂时没找到这道菜。试试菜名简称，或输入主料查相关菜谱。', recipes: [], state: previous };
@@ -200,8 +265,8 @@ export function runAgent(text, previous = {}) {
   if (asksForAdvice) {
     return { kind: 'tip', message: cookingTip(clean), state: previous };
   }
-  const incoming = parse(clean);
-  const newList = /(?:家里|手头|冰箱里|我)(?:只|还有)?有|^重来/.test(clean)
+  const incoming = parse(withoutTaste);
+  const newList = /(?:家里|手头|冰箱里|今天|我家?)(?:还有|只有|有)|^重来/.test(clean)
     || (Object.keys(incoming).length > 1 && /能做什么|可以做什么/.test(clean));
   const pantry = { ...(newList ? {} : previous.pantry) };
   for (const [id, item] of Object.entries(incoming)) {
@@ -218,15 +283,27 @@ export function runAgent(text, previous = {}) {
   const time = clean.match(new RegExp(`(${numeric})\\s*分钟(?:内|以内|之内|搞定|左右|$)`));
   const servings = Math.max(1, Math.min(6, Math.round(number(people?.[1]) ?? (newList ? 2 : previous.servings) ?? 2)));
   const maxMinutes = (time ? number(time[1]) : null) ?? (newList ? 180 : previous.maxMinutes ?? 180);
-  const options = recommendations(pantry, servings, maxMinutes);
   const active = Object.values(pantry).filter((item) => !item.excluded && !['salt', 'oil', 'soy', 'vinegar'].includes(item.id));
+  const tastes = parseTastes(clean, newList ? [] : previous.tastes);
+  const flavor = tastes.map((taste) => tasteLabels[taste]).join('、');
+  const candidates = recipes.filter((recipe) => matchesTastes(recipe, tastes)
+    && !recipe.items.some((item) => pantry[item.id]?.excluded)
+    && (!tasteChange || !/快手/.test(clean) || recipe.max <= 25));
+  const options = recommendations(pantry, servings, maxMinutes, candidates);
   const top = options[0];
   const pending = top?.uncertain[0]?.id ?? null;
-  const state = { pantry, servings, maxMinutes, pending, recipeId: top?.dishes[0]?.id ?? (newList ? undefined : previous.recipeId) };
-  const message = !active.length ? '告诉我手头的食材和数量，例如「两颗番茄、三个鸡蛋」。有几个人吃，也可以一起说。'
-    : !top ? '当前的菜谱没有匹配到这些食材和时间。补充一种主料，或放宽做饭时间再试试。'
+  const state = { pantry, servings, maxMinutes, tastes, pending, recipeId: top?.dishes[0]?.id ?? (newList ? undefined : previous.recipeId) };
+  if (!active.length && flavor) {
+    const suggestions = candidates.filter((recipe) => recipe.min <= maxMinutes && recipe.group !== '甜品').slice(0, 3);
+    return {
+      kind: 'search', recipes: suggestions, flavor, state,
+      message: suggestions.length ? `先看看这几道${flavor}的菜。告诉我手头有什么食材，我可以再帮你选。` : `暂时没有符合${flavor}和时间要求的菜谱。可以放宽时间再试试。`,
+    };
+  }
+  const message = !active.length ? '告诉我手头的食材和想吃的口味，例如「两颗番茄、三个鸡蛋，想吃清淡点」。'
+    : !top ? (flavor ? `暂时没有同时符合现有食材、${flavor}口味和时间要求的菜谱。可以再补充一种主料，或说「口味不限」查看更多搭配。` : '当前的菜谱没有匹配到这些食材和时间。补充一种主料，或放宽做饭时间再试试。')
       : pending ? `先给你列出能搭配的做法。${labels[pending]}现在是${pantry[pending]?.qty === null ? '多少量' : '按件记的'}，可以补充${top.uncertain[0].unit === '克' ? '大概多少克' : `大概有几${top.uncertain[0].unit}`}吗？`
         : top.status === 'missing' ? '找到了用得上的菜谱。可以补齐卡片列出的食材，或把人数改小再看看。'
           : `按 ${top.servings} 人份，我会先考虑「${top.dishes.map((dish) => dish.title).join('＋')}」。${top.staples.length ? '调味料还需要你核对一下。' : '现有食材的量够用。'}`;
-  return { kind: 'pantry', message, state, options };
+  return { kind: 'pantry', message, state, options, flavor };
 }
