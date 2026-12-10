@@ -159,6 +159,20 @@ form.ask { display: grid; margin-top: 23px; }
 .recipe-card:not(.has-photo) .tile-body { padding-right: 52px; }
 .recipe-tile h3 { font-size: 19px; }
 .tile-meta { display: flex; flex-wrap: wrap; gap: 4px 11px; color: var(--muted); font-size: 13px; }
+.tile-highlights { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 5px; }
+.tile-difficulty, .tile-energy { display: inline-flex; align-items: center; gap: 5px; min-height: 31px; padding: 4px 8px; border-radius: 7px; font-size: 12px; line-height: 1.25; white-space: nowrap; }
+.tile-difficulty { color: #295b3e; background: #e8f0e5; }
+.tile-difficulty.level-2 { color: #705017; background: #f7eed6; }
+.tile-difficulty.level-3 { color: #8a402d; background: #f9e9df; }
+.tile-difficulty strong { font-size: 12px; }
+.difficulty-bars { display: inline-flex; align-items: end; gap: 2px; height: 13px; }
+.difficulty-bars i { width: 3px; border-radius: 2px; background: currentColor; opacity: .23; }
+.difficulty-bars i:nth-child(1) { height: 5px; opacity: 1; }
+.difficulty-bars i:nth-child(2) { height: 9px; }
+.difficulty-bars i:nth-child(3) { height: 13px; }
+.level-2 .difficulty-bars i:nth-child(2), .level-3 .difficulty-bars i { opacity: 1; }
+.tile-energy { color: #893b20; background: #faede2; }
+.tile-energy strong { font-size: 16px; font-variant-numeric: tabular-nums; line-height: 1; }
 .tile-source { color: var(--green-dark); font-size: 13px; }
 .tile-calories { color: var(--green-dark); font-weight: 650; font-variant-numeric: tabular-nums; }
 .dish-photo { overflow: hidden; background: var(--wash); }

@@ -176,7 +176,15 @@ function tile(recipe, servings = recipe.servings, eager = false) {
     <div class="tile-body">
       <span class="tag">${escape(recipe.group)}</span>
       <h3>${escape(recipe.title)}</h3>
-      <span class="tile-meta"><span>${duration(recipe)}</span><span>${difficultyText(recipe.difficulty)}</span><span>${servings} 人份</span>${recipe.steps.some((step) => step.video) ? '<span>含视频</span>' : ''}${recipe.nutrition ? `<span class="tile-calories">${calories(recipe.nutrition)}</span>` : ''}</span>
+      <span class="tile-meta"><span>${duration(recipe)}</span><span>${servings} 人份</span>${recipe.steps.some((step) => step.video) ? '<span>含视频</span>' : ''}</span>
+      <span class="tile-highlights">
+        <span class="tile-difficulty level-${recipe.difficulty}">
+          <span>难度</span>
+          <span class="difficulty-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+          <strong>${difficultyText(recipe.difficulty)}</strong>
+        </span>
+        ${recipe.nutrition ? `<span class="tile-energy"><span>每份约</span><strong>${recipe.nutrition.perServing.kcal}</strong><span>千卡</span></span>` : ''}
+      </span>
       ${source ? `<span class="tile-source">${escape(source)}</span>` : ''}
     </div>
   </a>${favoriteButton(recipe, true)}</article>`;
@@ -557,7 +565,7 @@ function showHome(revision) {
       feature.querySelector('h2').textContent = recommendation.title;
       feature.querySelector('.feature-label p').textContent = `${duration(recommendation)} · ${recommendation.group}`;
     }
-    const featured = ['mapo-tofu', 'sweet-sour-ribs', 'big-plate-chicken'];
+    const featured = ['mapo-tofu', 'oil-braised-shrimp', 'kou-shui-chicken'];
     document.querySelector('#spotlight').className = 'shelf';
     document.querySelector('#spotlight').innerHTML = featured.flatMap((id) => {
       const recipe = recipes.find((item) => item.id === id);
