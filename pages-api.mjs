@@ -3,28 +3,17 @@ import { detailedSteps } from './cooking-steps.mjs';
 import { festivalMenus } from './festivals.mjs';
 import { estimateNutrition } from './nutrition.mjs';
 import { byId, foods, recipes, scaled } from './recipes.mjs';
+import { withCircleExamples } from './circle-seed.mjs';
 
 const store = 'zaobian:pages:circle';
-const seed = [{
-  id: 'example-soup',
-  author: '灶边笔记',
-  title: '丝瓜最后下，汤里的丝瓜更完整',
-  content: '这次先炖排骨和胡萝卜，等胡萝卜变软，再放丝瓜。下次我打算把丝瓜切得再厚一点，试试口感。',
-  tag: '试做笔记',
-  recipeId: 'luffa-ribs',
-  image: '',
-  example: true,
-  comments: [],
-}];
-
 function readPosts() {
   try {
     const posts = JSON.parse(localStorage.getItem(store));
-    if (Array.isArray(posts)) return posts;
+    if (Array.isArray(posts)) return withCircleExamples(posts);
   } catch {
     // Keep the sample available in browsers that restrict local storage.
   }
-  return structuredClone(seed);
+  return withCircleExamples();
 }
 
 function savePosts(posts) {

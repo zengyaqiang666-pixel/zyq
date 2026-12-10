@@ -919,10 +919,12 @@ async function showCook(id, revision) {
 
 function postCard(post) {
   const comments = Array.isArray(post.comments) ? post.comments : [];
+  const exampleAnswer = post.example && comments.find((comment) => comment.id === `${post.id}-answer`);
   return `<article class="panel post" id="post-${escape(post.id)}">
     <div class="post-head"><span class="tag">${escape(post.tag)}</span><span class="label-dim">${escape(post.author)}${post.example ? ' · 示例帖' : ''}</span></div>
     <h3>${escape(post.title)}</h3><p>${escape(post.content)}</p>
-    ${post.image ? `<img class="post-image" src="${escape(post.image)}" alt="发帖者的成品照片">` : ''}
+    ${post.image ? `<figure class="post-figure"><img class="post-image" src="${escape(post.example && !post.image.startsWith('data:') ? mediaURL(post.image) : post.image)}" alt="${post.example ? '菜谱成品参考图' : '发帖者的成品照片'}" loading="lazy" decoding="async">${post.example ? '<figcaption>菜谱成品参考图</figcaption>' : ''}</figure>` : ''}
+    ${exampleAnswer ? `<div class="post-answer"><span>做饭问答 · 示例</span><p>${escape(exampleAnswer.text)}</p></div>` : ''}
     ${post.recipeId ? `<div class="inline-actions"><a class="text-link" href="${recipeURL(post.recipeId)}">看原菜谱</a></div>` : ''}
     <details class="comments"><summary>评论（${comments.length}）</summary>
       <div class="thread">${comments.map((comment) => `<p class="comment"><strong>${escape(comment.author)}</strong> ${escape(comment.text)}</p>`).join('')}</div>

@@ -386,7 +386,12 @@ input:not([type=file]), select { min-height: 43px; }
 .post-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
 .post h3 { font-size: 21px; margin-bottom: 10px; }
 .post p, .post .comment { white-space: pre-wrap; }
-.post-image { margin-top: 13px; border-radius: 9px; max-height: 330px; object-fit: contain; }
+.post-figure { margin: 13px 0 0; }
+.post-image { display: block; border-radius: 12px; max-height: 330px; max-width: 100%; object-fit: contain; }
+.post-figure figcaption { margin-top: 5px; color: var(--muted); font-size: 12px; }
+.post-answer { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: var(--wash); }
+.post-answer span { display: block; margin-bottom: 5px; color: var(--green-dark); font-size: 12px; font-weight: 700; }
+.post-answer p { font-size: 14px; line-height: 1.6; }
 .post .inline-actions { margin-top: 12px; }
 .comments { margin-top: 15px; border-top: 1px solid var(--line); padding-top: 10px; }
 .comment { margin-bottom: 10px; font-size: 14px; }

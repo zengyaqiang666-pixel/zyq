@@ -7,7 +7,7 @@ import { recipes } from './recipes.mjs';
 const root = fileURLToPath(new URL('.', import.meta.url));
 const output = resolve(process.argv[2] || '_site');
 const modules = [
-  'agent', 'catalog', 'catalog-vegetables', 'catalog-meats', 'catalog-main', 'cooking-steps', 'family-recipes', 'festivals',
+  'agent', 'catalog', 'catalog-vegetables', 'catalog-meats', 'catalog-main', 'circle-seed', 'cooking-steps', 'family-recipes', 'festivals',
   'nutrition', 'pages-api', 'recipe-media', 'recipes',
 ];
 

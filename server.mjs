@@ -9,6 +9,7 @@ import { festivalMenus } from './festivals.mjs';
 import { estimateNutrition } from './nutrition.mjs';
 import { replyWithDeepSeek } from './deepseek.mjs';
 import { detailedSteps } from './cooking-steps.mjs';
+import { withCircleExamples } from './circle-seed.mjs';
 
 try {
   process.loadEnvFile(fileURLToPath(new URL('./.env', import.meta.url)));
@@ -20,11 +21,6 @@ const root = fileURLToPath(new URL('./public/', import.meta.url));
 const dataPath = process.env.ZAOBIAN_DATA || fileURLToPath(new URL('./data/', import.meta.url));
 const database = join(dataPath, 'circle.json');
 const usagePath = join(dataPath, 'deepseek-usage.json');
-const seed = [{
-  id: 'example-soup', author: '灶边笔记', title: '丝瓜最后下，汤里的丝瓜更完整',
-  content: '这次先炖排骨和胡萝卜，等胡萝卜变软，再放丝瓜。下次我打算把丝瓜切得再厚一点，试试口感。',
-  tag: '试做笔记', recipeId: 'luffa-ribs', image: '', example: true, comments: [],
-}];
 const fileTypes = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.mjs': 'text/javascript; charset=utf-8', '.wasm': 'application/wasm', '.onnx': 'application/octet-stream', '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webm': 'video/webm', '.mp4': 'video/mp4', '.jpg': 'image/jpeg', '.webp': 'image/webp', '.png': 'image/png' };
 const model = process.env.ZAOBIAN_MODEL;
 const modelEndpoint = process.env.ZAOBIAN_MODEL_ENDPOINT;
@@ -58,10 +54,10 @@ function reserveDeepSeekCall() {
 }
 
 function readPosts() {
-  try { return JSON.parse(readFileSync(database, 'utf8')); }
+  try { return withCircleExamples(JSON.parse(readFileSync(database, 'utf8'))); }
   catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    return structuredClone(seed);
+    return withCircleExamples();
   }
 }
 
