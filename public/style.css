@@ -489,3 +489,65 @@ input:not([type=file]), select { min-height: 43px; }
 .photo-candidates input { accent-color: var(--green); }
 .recipe-count { margin: 0 0 12px; font-size: 14px; }
 .dish-photo-note { margin-top: 6px; font-size: 13px; }
+
+/* Loading and progressive disclosure */
+.skeleton-card { overflow: hidden; min-height: 235px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.skeleton-card div, .skeleton-card span { display: block; background: linear-gradient(100deg, var(--wash) 20%, var(--line) 45%, var(--wash) 70%); background-size: 200% 100%; animation: skeleton-shimmer 1.6s linear infinite; }
+.skeleton-card div { aspect-ratio: 16 / 9; }
+.skeleton-card span { height: 13px; margin: 16px; border-radius: 6px; }
+.skeleton-card span:last-child { width: 45%; }
+@keyframes skeleton-shimmer { to { background-position: -200% 0; } }
+.load-more-wrap { display: flex; justify-content: center; margin: 24px 0; }
+.cook-ingredients { position: sticky; top: 8px; z-index: 2; margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); box-shadow: var(--shadow); }
+.cook-ingredients summary, .compose-summary, .creator-heading { cursor: pointer; color: var(--green-dark); font-weight: 700; }
+.cook-ingredients p { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.creator-section { padding: 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--paper); }
+.creator-heading { margin: 0; }
+.creator-section[open] .creator-heading { margin-bottom: 14px; }
+.compose-summary { font-size: 19px; }
+.compose[open] .compose-summary { margin-bottom: 16px; }
+.compose-note { margin: 0 0 12px; }
+@media (max-width: 660px) {
+  main { padding-top: 14px; }
+  .hero { gap: 8px; padding: 12px; }
+  .workbench { padding: 0 2px; }
+  .hero h1 { font-size: 30px; }
+  .hero .lede { font-size: 13px; margin-top: 4px; }
+  form.ask { margin-top: 9px; }
+  .composer-label { padding-top: 8px; }
+  .composer textarea { min-height: 48px; }
+  .taste-shortcuts .example { min-height: 34px; }
+  .composer-actions { padding: 5px 0; }
+  .examples { margin-top: 0; }
+  .examples .example { min-height: 36px; }
+  .feature { min-height: 100px; height: 100px; aspect-ratio: auto; }
+  .feature-caption { top: 10px; left: 12px; padding: 3px 8px; }
+  .feature-label { padding: 9px 15px; }
+  .feature-label h2 { font-size: 21px; }
+  .feature-label p { margin-top: 1px; }
+  .section { margin-top: 22px; }
+  .section-head { margin-bottom: 12px; }
+  .skeleton-card { min-height: 180px; }
+}
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --bg: #171d19; --paper: #242d27; --ink: #f1f1e9; --muted: #becabd; --green: #9ccaac; --green-dark: #d2e9d3; --wash: #34443a; --line: #49594c; --warm: #533d30; --warn: #ffd0ad; --shadow: 0 9px 26px #0005; }
+  .top, .dock, .panel, .recipe-card, .composer, .cook-ingredients { background: var(--paper); }
+  .btn, .filter[aria-pressed=true], .holiday-filters a[aria-current=true] { background: #356348; border-color: #56856a; color: #fff; }
+  .btn:hover { background: #477c5a; }
+  .brand-mark { background: #356348; }
+  .dock a[aria-current=page] .dock-glyph { background: var(--wash); }
+  .chat { background: #202b23; }
+  .chat-header, .follow { background: #26342acb; }
+  .chat-bubble { background: #34443ad9; border-color: #506253; }
+  .you { background: #42604bbd; border-color: #69846b; }
+  .recipe-heading, .circle-heading, .detail-grid .ingredient-panel, .compose, .holiday-heading, .detail-grid .nutrition-panel, .creator-platforms { background: var(--paper); border-color: var(--line); }
+  .holiday-heading p, .holiday-heading time { color: var(--muted); }
+  .photo-toggle { background: var(--wash); color: var(--ink); }
+  .taste-shortcuts .example:hover span { background: #536d56; }
+  .composer-actions { border-color: var(--line); }
+  .feature { color: #fffdf8; }
+  .feature-action { color: #fffdf8; }
+  .feature:hover .feature-action { background: #fffdf8; color: #25392d; }
+  .tag.caution { color: var(--warn); }
+}
+@media (prefers-reduced-motion: reduce) { .skeleton-card div, .skeleton-card span { animation: none; } }
