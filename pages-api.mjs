@@ -49,6 +49,7 @@ function recipeDetail(id, params) {
 export async function browserApi(request, data) {
   const url = new URL(request, location.origin);
   const path = url.pathname;
+  if (path === '/api/ingredients') return { foods };
   if (path === '/api/recipes') {
     return { recipes: findRecipes(field(url.searchParams.get('q'), 120)), total: recipes.length };
   }

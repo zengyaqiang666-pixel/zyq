@@ -129,7 +129,7 @@ async function modelTip(text) {
 const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; media-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'");
   try {
     const url = new URL(req.url, 'http://localhost');
     const path = url.pathname;
@@ -140,6 +140,7 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && path === '/api/health') {
       return json(res, 200, { status: 'ok' });
     }
+    if (req.method === 'GET' && path === '/api/ingredients') return json(res, 200, { foods });
     if (req.method === 'GET' && path === '/api/recipes') {
       const list = findRecipes(field(url.searchParams.get('q'), 120));
       return json(res, 200, { recipes: list, total: recipes.length });

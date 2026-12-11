@@ -73,7 +73,7 @@ async function recognize(image, update, signal) {
   return [...matches].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name]) => name);
 }
 
-export function setupPhotoInput(panel, question) {
+export function setupPhotoInput(panel, question, { onUse } = {}) {
   const toggle = document.querySelector('#photo-toggle');
   const camera = panel.querySelector('#photo-camera');
   const gallery = panel.querySelector('#photo-gallery');
@@ -82,12 +82,12 @@ export function setupPhotoInput(panel, question) {
   const options = panel.querySelector('#photo-candidates');
   const use = panel.querySelector('#photo-use');
   let controller;
-  let imageURL;
+  let reader;
 
   function reset() {
     controller?.abort();
-    if (imageURL) URL.revokeObjectURL(imageURL);
-    imageURL = undefined;
+    if (reader?.readyState === FileReader.LOADING) reader.abort();
+    reader = undefined;
     preview.removeAttribute('src');
     preview.hidden = true;
     options.replaceChildren();
@@ -110,7 +110,7 @@ export function setupPhotoInput(panel, question) {
   panel.querySelector('#photo-close').addEventListener('click', () => { close(); toggle.focus(); });
   panel.querySelector('#take-photo').addEventListener('click', () => camera.click());
   panel.querySelector('#choose-photo').addEventListener('click', () => gallery.click());
-  question.form.addEventListener('submit', close);
+  question?.form?.addEventListener('submit', close);
   const observer = new MutationObserver(() => {
     if (panel.isConnected) return;
     reset();
@@ -129,9 +129,16 @@ export function setupPhotoInput(panel, question) {
     }
     controller = new AbortController();
     const { signal } = controller;
-    imageURL = URL.createObjectURL(file);
-    preview.src = imageURL;
     try {
+      reader = new FileReader();
+      const imageData = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.onabort = () => reject(new DOMException('已取消', 'AbortError'));
+        reader.readAsDataURL(file);
+      });
+      signal.throwIfAborted();
+      preview.src = imageData;
       await preview.decode();
       signal.throwIfAborted();
     } catch {
@@ -143,7 +150,9 @@ export function setupPhotoInput(panel, question) {
     try {
       const names = await recognize(preview, (text) => { status.textContent = text; }, signal);
       signal.throwIfAborted();
-      status.textContent = names.length ? '看看这些食材对不对，勾选后可在输入框补数量。' : '这张图里没有找到把握较大的食材。可以近一点再拍，或直接输入。';
+      status.textContent = names.length
+        ? onUse ? '勾选识别正确的食材，下一步填写数量和保质期。' : '看看这些食材对不对，勾选后可在输入框补数量。'
+        : '这张图里没有找到把握较大的食材。可以近一点再拍，或直接输入。';
       for (const name of names) {
         const label = document.createElement('label');
         const input = document.createElement('input');
@@ -165,6 +174,11 @@ export function setupPhotoInput(panel, question) {
   use.addEventListener('click', () => {
     const names = [...options.querySelectorAll(':checked')].map((input) => input.value);
     if (!names.length) return;
+    if (onUse) {
+      close();
+      onUse(names);
+      return;
+    }
     const existing = question.value.trim();
     const extra = names.filter((name) => !existing.includes(name));
     question.value = [existing, extra.join('、')].filter(Boolean).join('、').slice(0, question.maxLength);

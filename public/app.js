@@ -31,6 +31,7 @@ function load(key, fallback) {
 function save(key, value) {
   try {
     localStorage.setItem(`zaobian:${key}`, JSON.stringify(value));
+    if (key === 'fridge-alert-days') updateFridgeBadge();
     return true;
   } catch {
     return false;
@@ -59,6 +60,9 @@ let turns = [];
 let promptDraft = '';
 let asking = false;
 let session = load('session', null);
+let kitchenState = legacyKitchenState();
+let kitchenDatabase;
+const kitchenChannel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('zaobian:kitchen') : null;
 let shareDraft = null;
 let timerInterval;
 let favorites = readFavorites();
@@ -68,6 +72,96 @@ const route = () => location.hash.slice(1) || 'home';
 function readFavorites() {
   const saved = load('favorites', {});
   return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+}
+
+function readFridge() {
+  return validFridgeItems(kitchenState.fridge);
+}
+
+function validFridgeItems(saved) {
+  return Array.isArray(saved) ? saved.filter((item) => item && typeof item.id === 'string'
+    && typeof item.name === 'string' && item.name.trim() && Number.isFinite(Number(item.qty))
+    && Number(item.qty) >= 0 && typeof item.unit === 'string' && item.unit.trim()) : [];
+}
+
+function legacyKitchenState() {
+  return { fridge: validFridgeItems(load('fridge', [])), session: load('session', null) };
+}
+
+function openKitchenDatabase() {
+  kitchenDatabase ??= new Promise((resolve, reject) => {
+    const request = indexedDB.open('zaobian-kitchen', 1);
+    request.onupgradeneeded = () => request.result.createObjectStore('state');
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  }).catch((error) => {
+    kitchenDatabase = undefined;
+    throw error;
+  });
+  return kitchenDatabase;
+}
+
+function applyKitchenState(value) {
+  kitchenState = value;
+  session = value.session;
+  updateFridgeBadge();
+  updateResume();
+}
+
+async function readKitchenState() {
+  const database = await openKitchenDatabase();
+  return new Promise((resolve, reject) => {
+    const request = database.transaction('state').objectStore('state').get('current');
+    request.onsuccess = () => resolve(request.result ?? legacyKitchenState());
+    request.onerror = () => reject(request.error);
+  });
+}
+
+function kitchenFeedback(message) {
+  const target = document.querySelector('#fridge-feedback, #pantry-feedback, #cooking-feedback') ?? document.querySelector('#saved-status');
+  target.textContent = message;
+}
+
+async function changeKitchen(change) {
+  try {
+    const database = await openKitchenDatabase();
+    const next = await new Promise((resolve, reject) => {
+      const transaction = database.transaction('state', 'readwrite');
+      const store = transaction.objectStore('state');
+      const request = store.get('current');
+      let value;
+      let failure;
+      request.onsuccess = () => {
+        try {
+          value = change(request.result ?? legacyKitchenState());
+          store.put(value, 'current');
+        } catch (error) {
+          failure = error;
+          transaction.abort();
+        }
+      };
+      transaction.oncomplete = () => resolve(value);
+      transaction.onabort = () => reject(failure ?? transaction.error);
+      transaction.onerror = () => { failure ??= transaction.error; };
+    });
+    applyKitchenState(next);
+    kitchenChannel?.postMessage('updated');
+    return true;
+  } catch (error) {
+    kitchenFeedback(['会话已更新，请重新打开当前菜谱。', '库存单位已修改，请先恢复原单位再撤销。'].includes(error?.message)
+      ? error.message : '浏览器暂时无法保存，请检查存储空间和网站存储权限后重试。');
+    return false;
+  }
+}
+
+function updateFridgeBadge() {
+  const badge = document.querySelector('[data-fridge-badge]');
+  if (!badge) return;
+  const threshold = Number(load('fridge-alert-days', 3)) || 3;
+  const count = readFridge().filter((item) => Number(item.qty) > 0
+    && fridgeDayOffset(item.expiresAt) !== null && fridgeDayOffset(item.expiresAt) <= threshold).length;
+  badge.hidden = count === 0;
+  badge.textContent = count > 9 ? '9+' : String(count);
 }
 
 function favoriteButton(recipe, compact = false) {
@@ -120,11 +214,38 @@ main.addEventListener('click', (event) => {
 });
 
 window.addEventListener('storage', (event) => {
-  if (event.key !== 'zaobian:favorites' && event.key !== null) return;
-  favorites = readFavorites();
-  if (route() === 'favorites') render();
-  else updateFavoriteButtons();
+  if (event.key === 'zaobian:favorites' || event.key === null) {
+    favorites = readFavorites();
+    if (route() === 'favorites') render();
+    else updateFavoriteButtons();
+  }
+  if (event.key === 'zaobian:fridge-alert-days' || event.key === null) {
+    if (route() === 'fridge') showFridge();
+    updateFridgeBadge();
+  }
 });
+
+async function refreshKitchen() {
+  try {
+    const value = await readKitchenState();
+    const changed = JSON.stringify(value) !== JSON.stringify(kitchenState);
+    applyKitchenState(value);
+    const page = route().split(/[/?]/)[0];
+    if (changed && (page === 'fridge' || page === 'cook')) render();
+  } catch {
+    kitchenFeedback('暂时无法读取冰箱，请检查网站存储权限后刷新。');
+  }
+}
+kitchenChannel?.addEventListener('message', refreshKitchen);
+window.addEventListener('focus', refreshKitchen);
+let fridgeCalendarDay = new Date().toDateString();
+setInterval(() => {
+  const today = new Date().toDateString();
+  if (today === fridgeCalendarDay) return;
+  fridgeCalendarDay = today;
+  updateFridgeBadge();
+  if (route() === 'fridge') showFridge();
+}, 60_000);
 
 document.querySelector('.skip').addEventListener('click', (event) => {
   event.preventDefault();
@@ -669,6 +790,268 @@ async function showFavorites(revision) {
     : favoriteEmpty();
 }
 
+function fridgeDayOffset(date) {
+  if (!date) return null;
+  const target = new Date(`${date}T00:00:00`);
+  if (Number.isNaN(target.getTime())) return null;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((target - today) / 86_400_000);
+}
+
+function stagedStockRow(name, index) {
+  return `<div class="fridge-staged-row">
+    <label>食材<input required name="name-${index}" value="${escape(name)}" maxlength="40"></label>
+    <label>数量<input required name="qty-${index}" type="number" min="0.01" step="any" inputmode="decimal" placeholder="填数量"></label>
+    <label>单位<select name="unit-${index}"><option>克</option><option>千克</option><option>斤</option><option>个</option><option>根</option><option>把</option><option>袋</option><option>盒</option><option>毫升</option><option>升</option></select></label>
+    <label>保质期至<input name="expiry-${index}" type="date"></label>
+    <button class="photo-close" type="button" data-remove-staged="${index}" aria-label="${escape(`移除${name}`)}">×</button>
+  </div>`;
+}
+
+function fridgeStockCard(item, threshold) {
+  const days = fridgeDayOffset(item.expiresAt);
+  const expired = Number(item.qty) > 0 && days !== null && days < 0;
+  const soon = Number(item.qty) > 0 && days !== null && days >= 0 && days <= threshold;
+  const expiry = days === null ? '未设置保质期'
+    : expired ? `已过期 ${Math.abs(days)} 天`
+      : days === 0 ? '今天到期'
+        : soon ? `${days} 天后到期`
+          : `${item.expiresAt} 到期`;
+  return `<article class="fridge-stock-card${expired ? ' is-expired' : soon ? ' is-soon' : ''}"
+    data-expired="${expired}" data-soon="${soon}">
+    <div class="fridge-stock-main">
+      <div><h3>${escape(item.name)}</h3><p>${escape(item.location)} · ${escape(expiry)}</p></div>
+      <strong class="fridge-quantity">${Number(item.qty)} <span>${escape(item.unit)}</span></strong>
+    </div>
+    <details class="fridge-edit"><summary>修改库存信息</summary>
+      <form class="fridge-edit-form" data-stock-id="${escape(item.id)}">
+        <label>数量<input name="qty" type="number" min="0" step="any" value="${Number(item.qty)}" required></label>
+        <label>单位<input name="unit" maxlength="12" value="${escape(item.unit)}" required></label>
+        <label>存放位置<select name="location"><option ${item.location === '冷藏' ? 'selected' : ''}>冷藏</option><option ${item.location === '冷冻' ? 'selected' : ''}>冷冻</option><option ${item.location === '常温' ? 'selected' : ''}>常温</option></select></label>
+        <label>保质期至<input name="expiresAt" type="date" value="${escape(item.expiresAt || '')}"></label>
+        <div class="fridge-edit-actions"><button class="btn secondary">保存</button><button class="text-button" type="button" data-delete-stock="${escape(item.id)}">移出冰箱</button></div>
+      </form>
+    </details>
+  </article>`;
+}
+
+function showFridge() {
+  const stock = readFridge();
+  const threshold = Number(load('fridge-alert-days', 3)) || 3;
+  const soonCount = stock.filter((item) => {
+    const days = fridgeDayOffset(item.expiresAt);
+    return days !== null && days >= 0 && days <= threshold && Number(item.qty) > 0;
+  }).length;
+  const expiredCount = stock.filter((item) => fridgeDayOffset(item.expiresAt) !== null
+    && fridgeDayOffset(item.expiresAt) < 0 && Number(item.qty) > 0).length;
+  const labels = ['胡萝卜', '丝瓜', '排骨', '鸡蛋', '番茄', '土豆', '黄瓜', '豆腐', '小白菜', '玉米', '西兰花', '莲藕', '毛豆', '包菜', '生菜', '鸡腿', '鸡翅', '青椒', '香菇', '茄子', '虾仁', '牛肉', '猪五花肉', '冬瓜', '米饭', '菠菜', '芹菜', '洋葱', '大蒜', '白萝卜', '西葫芦', '鲈鱼', '四季豆'];
+  main.innerHTML = `<header class="page-heading fridge-heading"><div><h1 class="page-title">我的冰箱</h1><p>记下食材和保质期，做菜时自动扣减库存。</p></div>
+      <button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别入库</button>
+    </header>
+    <div class="fridge-overview">
+      <div class="fridge-count"><strong>${stock.filter((item) => Number(item.qty) > 0).length}</strong><span>份食材</span></div>
+      <p>${expiredCount ? `<span class="expiry-warning">${expiredCount} 项已过期</span>` : '食材状态一目了然'}${soonCount ? `<span class="expiry-soon">${soonCount} 项即将到期</span>` : ''}</p>
+    </div>
+    <section class="panel fridge-intake">
+      <div class="panel-header"><div><h2>添加食材</h2><p class="label-dim">拍照识别后，核对名称并补充数量和保质期。</p></div></div>
+      <section id="pantry-photo" class="pantry-photo" aria-label="拍照识别食材" hidden>
+          <div class="photo-controls"><div class="photo-actions"><button type="button" class="example" id="take-photo">拍一张</button><button type="button" class="example" id="choose-photo">选照片</button></div><button id="photo-close" class="photo-close" type="button" aria-label="关闭拍照识别">×</button></div>
+          <input type="file" id="photo-camera" accept="image/*" capture="environment" hidden><input type="file" id="photo-gallery" accept="image/*" hidden>
+          <img id="photo-preview" alt="待识别的食材照片" hidden><p class="photo-status" id="photo-status" role="status"></p>
+          <div id="photo-candidates" class="photo-candidates"></div><button id="photo-use" type="button" class="btn secondary" hidden>核对并填写入库信息</button>
+      </section>
+      <div id="fridge-staged" class="fridge-staged" hidden><div class="fridge-staged-head"><h3>核对识别结果</h3><p>数量和保质期以包装标注为准</p></div>
+        <form id="fridge-staged-form"><div id="fridge-staged-list"></div><div class="fridge-form-actions"><label>存放位置<select name="location"><option>冷藏</option><option>冷冻</option><option>常温</option></select></label><button class="btn">加入冰箱</button></div></form>
+      </div>
+      <form id="fridge-manual-form" class="fridge-manual-form">
+        <label>食材名称<input name="name" required maxlength="40" list="fridge-food-list" placeholder="例如：番茄"></label>
+        <datalist id="fridge-food-list">${labels.map((name) => `<option value="${name}">`).join('')}</datalist>
+        <label>数量<input name="qty" type="number" min="0.01" step="any" inputmode="decimal" required placeholder="例如：500"></label>
+        <label>单位<select name="unit"><option>克</option><option>千克</option><option>斤</option><option>个</option><option>根</option><option>把</option><option>袋</option><option>盒</option><option>毫升</option><option>升</option></select></label>
+        <label>存放位置<select name="location"><option>冷藏</option><option>冷冻</option><option>常温</option></select></label>
+        <label>保质期至<input name="expiresAt" type="date"></label>
+        <button class="btn">加入冰箱</button>
+      </form>
+      <p id="fridge-feedback" class="photo-status" role="status"></p>
+      <p class="fridge-storage-note">库存保存在当前设备的浏览器中。到期提醒会显示在这里和底部冰箱角标。</p>
+    </section>
+    <section class="section fridge-list" aria-labelledby="fridge-list-title">
+      <div class="section-head"><h2 id="fridge-list-title">冰箱库存</h2><label class="fridge-alert-setting">提前提醒<select id="fridge-alert-days">${[1, 3, 5, 7].map((days) => `<option value="${days}" ${days === threshold ? 'selected' : ''}>${days} 天</option>`).join('')}</select></label></div>
+      <nav class="filters fridge-filters" aria-label="筛选冰箱食材"><button class="filter" type="button" data-fridge-filter="all" aria-pressed="true">全部</button><button class="filter" type="button" data-fridge-filter="soon" aria-pressed="false">即将到期</button><button class="filter" type="button" data-fridge-filter="expired" aria-pressed="false">已过期</button></nav>
+      <div id="fridge-stock-list" class="fridge-stock-list">${stock.length ? stock.map((item) => fridgeStockCard(item, threshold)).join('') : '<div class="panel fridge-empty"><h3>冰箱还是空的</h3><p>手动添加食材，或拍张照片识别后入库。</p></div>'}</div>
+      <p id="fridge-filter-empty" class="fridge-empty label-dim" hidden>当前分类没有食材，可以切回“全部”查看库存。</p>
+    </section>`;
+
+  setupPhotoInput(document.querySelector('#pantry-photo'), null, {
+    onUse(names) {
+      document.querySelector('#fridge-staged-list').innerHTML = names.map(stagedStockRow).join('');
+      document.querySelector('#fridge-staged').hidden = false;
+      document.querySelector('#fridge-staged').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    },
+  });
+
+  async function addStock(entries) {
+    if (entries.some((entry) => !entry.name.trim() || !entry.unit.trim()
+      || !Number.isFinite(Number(entry.qty)) || Number(entry.qty) <= 0)) {
+      kitchenFeedback('请填写食材名称、有效数量和单位。');
+      return false;
+    }
+    const additions = entries.map((entry) => ({
+      id: crypto.randomUUID(),
+      name: entry.name.trim(),
+      qty: Number(entry.qty),
+      unit: entry.unit.trim(),
+      location: entry.location,
+      expiresAt: entry.expiresAt || '',
+      addedAt: new Date().toISOString(),
+    }));
+    if (!await changeKitchen((current) => ({ ...current, fridge: [...current.fridge, ...additions] }))) return false;
+    if (route() === 'fridge') showFridge();
+    return true;
+  }
+
+  document.querySelector('#fridge-manual-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const submit = event.currentTarget.querySelector('button');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    if (await addStock([values]) && route() === 'fridge') kitchenFeedback('食材已加入冰箱。');
+    submit.disabled = false;
+  });
+  document.querySelector('#fridge-staged-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const rows = [...form.querySelectorAll('.fridge-staged-row')];
+    if (!rows.length) return;
+    const entries = rows.map((row) => ({
+      name: row.querySelector('[name^="name-"]')?.value || '',
+      qty: row.querySelector('[name^="qty-"]')?.value || '',
+      unit: row.querySelector('[name^="unit-"]')?.value || '',
+      expiresAt: row.querySelector('[name^="expiry-"]')?.value || '',
+      location: new FormData(form).get('location'),
+    }));
+    if (entries.some((item) => !item.name?.trim() || !(Number(item.qty) > 0))) {
+      document.querySelector('#fridge-feedback').textContent = '请为每种识别到的食材填写数量。';
+      return;
+    }
+    const submit = form.querySelector('.btn');
+    if (submit.disabled) return;
+    submit.disabled = true;
+    if (await addStock(entries) && route() === 'fridge') kitchenFeedback('识别到的食材已加入冰箱。');
+    submit.disabled = false;
+  });
+  document.querySelector('#fridge-staged-list').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-remove-staged]');
+    if (!button) return;
+    button.closest('.fridge-staged-row').remove();
+    if (!document.querySelector('.fridge-staged-row')) document.querySelector('#fridge-staged').hidden = true;
+  });
+  document.querySelector('#fridge-alert-days').addEventListener('change', (event) => {
+    if (!save('fridge-alert-days', Number(event.target.value))) {
+      kitchenFeedback('提醒天数保存失败，请检查浏览器存储空间后重试。');
+      return;
+    }
+    showFridge();
+  });
+  document.querySelector('#fridge-stock-list').addEventListener('submit', async (event) => {
+    const form = event.target.closest('.fridge-edit-form');
+    if (!form) return;
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    if (!data.unit.trim() || !Number.isFinite(Number(data.qty)) || Number(data.qty) < 0) {
+      kitchenFeedback('请填写有效数量和单位。');
+      return;
+    }
+    const success = await changeKitchen((current) => ({
+      ...current,
+      fridge: current.fridge.map((item) => item.id === form.dataset.stockId ? {
+        ...item, qty: Number(data.qty), unit: data.unit.trim(), location: data.location, expiresAt: data.expiresAt,
+      } : item),
+    }));
+    if (success && route() === 'fridge') showFridge();
+  });
+  document.querySelector('#fridge-stock-list').addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-delete-stock]');
+    if (!button) return;
+    if (await changeKitchen((current) => ({
+      ...current, fridge: current.fridge.filter((item) => item.id !== button.dataset.deleteStock),
+    })) && route() === 'fridge') showFridge();
+  });
+  document.querySelector('.fridge-filters').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-fridge-filter]');
+    if (!button) return;
+    document.querySelectorAll('[data-fridge-filter]').forEach((filter) => filter.setAttribute('aria-pressed', String(filter === button)));
+    const activeFilter = button.dataset.fridgeFilter;
+    document.querySelectorAll('.fridge-stock-card').forEach((card) => {
+      card.hidden = activeFilter === 'soon' ? card.dataset.soon !== 'true'
+        : activeFilter === 'expired' ? card.dataset.expired !== 'true' : false;
+    });
+    document.querySelector('#fridge-filter-empty').hidden = !stock.length
+      || Boolean(document.querySelector('.fridge-stock-card:not([hidden])'));
+  });
+}
+
+const ingredientKey = (name) => String(name).replace(/[\s·、，,]/g, '');
+
+const unitScale = new Map([['克', ['mass', 1]], ['g', ['mass', 1]], ['千克', ['mass', 1000]], ['公斤', ['mass', 1000]], ['kg', ['mass', 1000]], ['斤', ['mass', 500]], ['毫升', ['volume', 1]], ['ml', ['volume', 1]], ['升', ['volume', 1000]], ['l', ['volume', 1000]]]);
+
+function compatibleUnitRatio(from, to) {
+  if (from === to) return 1;
+  const source = unitScale.get(from);
+  const target = unitScale.get(to);
+  return source && target && source[0] === target[0] ? source[1] / target[1] : null;
+}
+
+function deductFridge(stock, items, foods) {
+  stock = stock.map((item) => ({ ...item }));
+  const changes = [];
+  const notes = [];
+  for (const item of items.filter((entry) => !entry.utility && entry.qty !== null && Number(entry.qty) > 0)) {
+    let remaining = Number(item.qty);
+    const names = new Set([item.name, ...(foods[item.id] ?? [])].map(ingredientKey));
+    const eligible = stock.filter((entry) => Number(entry.qty) > 0
+      && (fridgeDayOffset(entry.expiresAt) === null || fridgeDayOffset(entry.expiresAt) >= 0)
+      && names.has(ingredientKey(entry.name)))
+      .map((entry) => ({ entry, ratio: compatibleUnitRatio(item.unit, entry.unit) }))
+      .filter(({ ratio }) => ratio !== null)
+      .sort((a, b) => (a.entry.expiresAt || '9999-12-31').localeCompare(b.entry.expiresAt || '9999-12-31'));
+    for (const { entry, ratio } of eligible) {
+      if (remaining <= 0) break;
+      const before = { ...entry };
+      const used = Math.min(Number(entry.qty), remaining * ratio);
+      entry.qty = Math.max(0, Number((Number(entry.qty) - used).toFixed(6)));
+      remaining -= used / ratio;
+      changes.push({ id: entry.id, used, item: before });
+    }
+    const usedTotal = Number(item.qty) - remaining;
+    if (usedTotal) notes.push(`${item.name} ${Math.round(usedTotal * 100) / 100}${item.unit}`);
+    if (remaining > .001) notes.push(`${item.name}还缺${Math.round(remaining * 100) / 100}${item.unit}`);
+  }
+  return {
+    stock,
+    deduction: {
+      changes,
+      message: changes.length ? `已更新冰箱库存：${notes.join('、')}`
+        : '冰箱里没有匹配到可扣减的食材，可核对名称、单位和保质期。',
+    },
+  };
+}
+
+function restoreFridgeDeduction(stock, changes) {
+  stock = stock.map((item) => ({ ...item }));
+  for (const change of changes) {
+    const current = stock.find((item) => item.id === change.id);
+    if (current) {
+      const ratio = compatibleUnitRatio(change.item.unit, current.unit);
+      if (ratio === null) throw new Error('库存单位已修改，请先恢复原单位再撤销。');
+      current.qty = Number((Number(current.qty) + change.used * ratio).toFixed(6));
+    } else stock.push({ ...change.item, qty: change.used });
+  }
+  return stock;
+}
+
 async function showFestivals(view, params, revision) {
   view.innerHTML = status('正在载入节日菜单…');
   try {
@@ -720,10 +1103,14 @@ function bindVideo() {
   });
 }
 
-function updateSession(value) {
-  session = value;
-  save('session', session);
-  updateResume();
+async function updateSession(patch) {
+  const expected = session;
+  return changeKitchen((current) => {
+    if (current.session?.id !== expected?.id || current.session?.runId !== expected?.runId) {
+      throw new Error('会话已更新，请重新打开当前菜谱。');
+    }
+    return { ...current, session: { ...current.session, ...patch } };
+  });
 }
 
 function recipeReferences(recipe) {
@@ -814,6 +1201,7 @@ async function showRecipe(id, params, revision) {
         ${recipe.items.map((item) => `<label class="ingredient"><span><input type="checkbox">${escape(item.name)}</span><span class="qty">${item.qty === null ? escape(item.note) : `${item.qty} ${item.unit}`}</span></label>`).join('')}
       </section>
       <section class="panel method-panel"><div class="panel-header"><div><h2>做法</h2><p class="label-dim">${recipe.steps.length} 个步骤</p></div><button id="start" class="btn">${session?.id === id && session.servings === recipe.servings && !session.done ? '继续跟做' : '开始跟做'}</button></div>
+        <p class="label-dim">开始跟做时，按人数扣减冰箱中名称和单位匹配的食材。优先使用临期批次，并支持撤销。</p><p id="cooking-feedback" role="status"></p>
         <ol class="steps" role="list">${recipe.steps.map((step, index) => `<li><h3><span class="step-index" aria-label="第 ${index + 1} 步">${index + 1}</span>${escape(step.title)}</h3>${stepInstructions(step)}${video(step)}</li>`).join('')}</ol>
         <a class="text-link" href="#circle?recipe=${encodeURIComponent(recipe.id)}">看这道菜的试做笔记</a>
       </section>
@@ -839,11 +1227,30 @@ async function showRecipe(id, params, revision) {
     const checked = ingredients.querySelectorAll('input:checked').length;
     ingredients.querySelector('.ingredient-count').textContent = `已准备 ${checked} / ${recipe.items.length} 项`;
   });
-  document.querySelector('#start').addEventListener('click', () => {
-    if (session?.id !== id || session.servings !== recipe.servings || session.done) {
-      updateSession({ id, servings: recipe.servings, step: 0, timer: null, done: false });
+  document.querySelector('#start').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const { foods } = await api('/api/ingredients');
+      if (!button.isConnected) return;
+      const success = await changeKitchen((current) => {
+        if (current.session?.id === id && current.session.servings === recipe.servings && !current.session.done) return current;
+        const { stock, deduction } = deductFridge(current.fridge, recipe.items, foods);
+        return {
+          fridge: stock,
+          session: {
+            id, servings: recipe.servings, runId: crypto.randomUUID(), step: 0, timer: null, done: false,
+            pantryDeduction: deduction,
+          },
+        };
+      });
+      if (success && button.isConnected) location.hash = `#cook/${id}`;
+    } catch {
+      kitchenFeedback('食材信息暂时没能加载，请稍后重试。');
+    } finally {
+      button.disabled = false;
     }
-    location.hash = `#cook/${id}`;
   });
   bindVideo();
 }
@@ -864,6 +1271,8 @@ async function showCook(id, revision) {
     main.innerHTML = `<div class="cook"><a class="crumb" href="${recipeURL(id, recipe.servings)}">← 查看整道菜</a>
     <header class="page-heading"><h1 class="page-title">${escape(recipe.title)}</h1><p>${recipe.servings} 人份</p></header>
     <section class="panel">
+      ${session.pantryDeduction ? `<div class="pantry-deduction" role="status"><p>${escape(session.pantryDeduction.message)}</p>${session.pantryDeduction.changes.length ? '<button type="button" class="text-button" id="undo-pantry-deduction">撤销扣减</button>' : ''}</div>` : ''}
+      <p id="pantry-feedback" role="status"></p>
       ${session.done ? `<h2>这道菜做好了</h2><p class="step-body">记下实际用量和你改过的步骤，下次做时可以翻回来看看。</p>
         <div class="cook-actions"><a class="btn secondary" href="#home">回到首页</a><button class="btn" id="share">写试做笔记</button></div>` :
       `<p class="step-count">第 ${session.step + 1} 步，共 ${recipe.steps.length} 步</p>
@@ -878,6 +1287,23 @@ async function showCook(id, revision) {
       <div class="cook-actions"><button id="back" class="btn secondary" ${session.step === 0 ? 'disabled' : ''}>上一步</button>
       <button class="btn" id="next">${session.step === recipe.steps.length - 1 ? '完成这道菜' : '下一步'}</button></div>`}
     </section></div>`;
+    document.querySelector('#undo-pantry-deduction')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      const expected = session;
+      const success = await changeKitchen((current) => {
+        if (current.session?.id !== expected.id || current.session?.runId !== expected.runId) {
+          throw new Error('会话已更新，请重新打开当前菜谱。');
+        }
+        if (!current.session.pantryDeduction?.changes.length) return current;
+        return {
+          fridge: restoreFridgeDeduction(current.fridge, current.session.pantryDeduction.changes),
+          session: { ...current.session, pantryDeduction: null },
+        };
+      });
+      if (success) draw();
+      else button.disabled = false;
+    });
     if (session.done) {
       document.querySelector('#share').addEventListener('click', () => {
         shareDraft = { recipeId: id, title: `我做的${recipe.title}`, content: `实际用量：${listText(recipe.items.filter(({ utility }) => !utility))}\n\n我改动的步骤和效果：`, tag: '试做笔记' };
@@ -902,17 +1328,17 @@ async function showCook(id, revision) {
       timerInterval = setInterval(tick, 500);
       tick();
     }
-    timer.addEventListener('click', () => {
-      updateSession({
-        ...session, timer: session.timer ? null : { title: step.title, end: Date.now() + step.seconds * 1000 },
-      });
+    timer.addEventListener('click', async () => {
+      if (!await updateSession({
+        timer: session.timer ? null : { title: step.title, end: Date.now() + step.seconds * 1000 },
+      })) return;
       draw();
       document.querySelector('#timer')?.focus();
     });
-    function move(delta) {
+    async function move(delta) {
       const next = session.step + delta;
       const done = next >= recipe.steps.length;
-      updateSession({ ...session, step: done ? session.step : next, done, timer: done ? null : session.timer });
+      if (!await updateSession({ step: done ? session.step : next, done, timer: done ? null : session.timer })) return;
       draw();
       const heading = main.querySelector('h2');
       heading.tabIndex = -1;
@@ -1096,7 +1522,7 @@ async function render() {
   const [path, query = ''] = nextRoute.split('?');
   const [page, id] = path.split('/');
   const params = new URLSearchParams(query);
-  const titles = { home: '今天做什么', recipes: '查菜谱', favorites: '我的收藏', circle: '灶边小圈', recipe: '菜谱详情', cook: '跟着做菜' };
+  const titles = { home: '今天做什么', recipes: '查菜谱', fridge: '我的冰箱', favorites: '我的收藏', circle: '灶边小圈', recipe: '菜谱详情', cook: '跟着做菜' };
   document.title = `${titles[page] || titles.home}｜灶边搭子`;
   clearInterval(timerInterval);
   document.querySelector('#sprite').open = false;
@@ -1107,9 +1533,11 @@ async function render() {
     if (link.dataset.nav === section) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
+  updateFridgeBadge();
   updateResume();
   try {
     if (page === 'recipes') return await showRecipes(params, revision);
+    if (page === 'fridge') return showFridge();
     if (page === 'favorites') return await showFavorites(revision);
     if (page === 'circle') return showCircle(params, revision);
     if (page === 'recipe' || page === 'cook') {
@@ -1128,4 +1556,9 @@ async function render() {
 
 window.addEventListener('hashchange', render);
 setupSprite();
+try {
+  applyKitchenState(await readKitchenState());
+} catch {
+  // Keep recipe browsing available when the browser restricts IndexedDB.
+}
 render();
