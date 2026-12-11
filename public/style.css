@@ -425,15 +425,20 @@ input:not([type=file]), select { min-height: 43px; }
   .recipe-card:hover { transform: translateY(-2px); border-color: #a9b7a1; box-shadow: 0 9px 22px #293c2d17; }
 }
 @media (min-width: 900px) {
-  :root { --dock-space: 0px; }
-  .dock { position: static; width: auto; margin: 0 0 0 auto; background: transparent; border-radius: 0; box-shadow: none; }
-  .dock-links { display: flex; align-items: center; gap: 5px; padding: 0; }
-  .dock a { flex-direction: row; gap: 7px; min-height: 44px; padding-inline: 13px; font-size: 14px; }
-  .dock-glyph { width: 19px; height: 22px; }
-  .dock .nav-icon { width: 19px; height: 19px; }
-  .fridge-nav-icon { font-size: 19px; }
+  :root { --dock-space: 0px; --sidebar-width: 208px; }
+  body { padding-left: var(--sidebar-width); }
+  .top { position: fixed; z-index: 5; inset: 0 auto 0 0; width: var(--sidebar-width); overflow-y: auto; border-bottom: 0; border-right: 1px solid var(--line); }
+  .top-inner { width: 100%; min-height: 100%; margin: 0; padding: 26px 16px; display: flex; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; }
+  .brand { padding: 0 8px; }
+  .dock { position: static; width: auto; margin: 36px 0 0; background: transparent; border-radius: 0; box-shadow: none; }
+  .dock-links { display: flex; flex-direction: column; align-items: stretch; gap: 5px; padding: 0; }
+  .dock a { flex-direction: row; justify-content: flex-start; gap: 12px; min-height: 48px; padding-inline: 12px; font-size: 15px; }
+  .dock-glyph { width: 24px; height: 26px; }
+  .dock .nav-icon { width: 21px; height: 21px; }
+  .fridge-nav-icon { width: 21px; height: 21px; }
   .dock a[aria-current="page"], .dock a:hover { background: var(--wash); }
   .dock a[aria-current="page"] .dock-glyph, .dock a:hover .dock-glyph { background: transparent; }
+  .resume { margin: 20px 12px 0; }
   .chat-results .shelf:has(.option) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 920px) {
@@ -530,6 +535,9 @@ input:not([type=file]), select { min-height: 43px; }
 .fridge-manual-form label, .fridge-form-actions label, .fridge-staged-row label, .fridge-edit-form label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; }
 .fridge-manual-form input, .fridge-manual-form select, .fridge-form-actions select, .fridge-staged-row input, .fridge-staged-row select, .fridge-edit-form input, .fridge-edit-form select { width: 100%; min-height: 44px; }
 .fridge-manual-form .btn { min-height: 44px; }
+@media (min-width: 900px) and (max-width: 1100px) {
+  .fridge-manual-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 .fridge-staged { margin-top: 16px; padding: 15px; border-radius: 12px; background: var(--wash); }
 .fridge-staged-head h3 { font-size: 16px; }
 .fridge-staged-head p { margin-top: 3px; color: var(--muted); font-size: 13px; }

@@ -467,6 +467,7 @@ function setupSprite() {
   const sprite = document.querySelector('#sprite');
   const handle = sprite.querySelector('summary');
   const dock = document.querySelector('.dock');
+  const header = document.querySelector('.top');
   const inset = 12;
   let savedPosition = load('sprite-position', null);
   let gesture = null;
@@ -475,24 +476,26 @@ function setupSprite() {
   const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
   function bounds() {
     const limit = getComputedStyle(dock).position === 'fixed' ? dock.getBoundingClientRect().top : window.innerHeight;
+    const left = getComputedStyle(header).position === 'fixed' ? header.getBoundingClientRect().right + inset : inset;
     return {
-      right: Math.max(inset, document.documentElement.clientWidth - handle.offsetWidth - inset),
+      left,
+      right: Math.max(left, document.documentElement.clientWidth - handle.offsetWidth - inset),
       bottom: Math.max(inset, limit - handle.offsetHeight - inset),
     };
   }
 
   function place(left, top) {
     const limits = bounds();
-    sprite.style.left = `${clamp(left, inset, limits.right)}px`;
+    sprite.style.left = `${clamp(left, limits.left, limits.right)}px`;
     sprite.style.top = `${clamp(top, inset, limits.bottom)}px`;
   }
 
   function restore() {
     if (gesture) return;
-    const { right, bottom } = bounds();
+    const { left: minLeft, right, bottom } = bounds();
     const x = savedPosition && Number.isFinite(savedPosition.x) ? savedPosition.x : 0;
     const y = savedPosition && Number.isFinite(savedPosition.y) ? savedPosition.y : 0.35;
-    const left = inset + x * (right - inset);
+    const left = minLeft + x * (right - minLeft);
     let top = inset + y * (bottom - inset);
     if (!savedPosition) {
       const footer = document.querySelector('.follow')?.getBoundingClientRect();
@@ -508,10 +511,10 @@ function setupSprite() {
   }
 
   function remember() {
-    const { right, bottom } = bounds();
+    const { left, right, bottom } = bounds();
     const rectangle = handle.getBoundingClientRect();
     savedPosition = {
-      x: right > inset ? (rectangle.left - inset) / (right - inset) : 1,
+      x: right > left ? (rectangle.left - left) / (right - left) : 1,
       y: bottom > inset ? (rectangle.top - inset) / (bottom - inset) : 1,
     };
     save('sprite-position', savedPosition);
