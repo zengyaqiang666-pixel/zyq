@@ -846,15 +846,14 @@ function showFridge() {
   const expiredCount = stock.filter((item) => fridgeDayOffset(item.expiresAt) !== null
     && fridgeDayOffset(item.expiresAt) < 0 && Number(item.qty) > 0).length;
   const labels = ['胡萝卜', '丝瓜', '排骨', '鸡蛋', '番茄', '土豆', '黄瓜', '豆腐', '小白菜', '玉米', '西兰花', '莲藕', '毛豆', '包菜', '生菜', '鸡腿', '鸡翅', '青椒', '香菇', '茄子', '虾仁', '牛肉', '猪五花肉', '冬瓜', '米饭', '菠菜', '芹菜', '洋葱', '大蒜', '白萝卜', '西葫芦', '鲈鱼', '四季豆'];
-  main.innerHTML = `<header class="page-heading fridge-heading"><div><h1 class="page-title">我的冰箱</h1><p>记下食材和保质期，做菜时自动扣减库存。</p></div>
-      <button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别入库</button>
-    </header>
+  main.innerHTML = `<header class="page-heading"><h1 class="page-title">我的冰箱</h1><p>记下食材和保质期，做菜时自动扣减库存。</p></header>
     <div class="fridge-overview">
       <div class="fridge-count"><strong>${stock.filter((item) => Number(item.qty) > 0).length}</strong><span>份食材</span></div>
       <p>${expiredCount ? `<span class="expiry-warning">${expiredCount} 项已过期</span>` : '食材状态一目了然'}${soonCount ? `<span class="expiry-soon">${soonCount} 项即将到期</span>` : ''}</p>
     </div>
     <section class="panel fridge-intake">
-      <div class="panel-header"><div><h2>添加食材</h2><p class="label-dim">拍照识别后，核对名称并补充数量和保质期。</p></div></div>
+      <div class="panel-header"><h2>添加食材</h2><button id="photo-toggle" class="photo-toggle" type="button" aria-controls="pantry-photo" aria-expanded="false"><span aria-hidden="true" class="photo-camera-icon"></span>拍照识别入库</button></div>
+      <p class="label-dim">拍照识别后，核对名称并补充数量和保质期。</p>
       <section id="pantry-photo" class="pantry-photo" aria-label="拍照识别食材" hidden>
           <div class="photo-controls"><div class="photo-actions"><button type="button" class="example" id="take-photo">拍一张</button><button type="button" class="example" id="choose-photo">选照片</button></div><button id="photo-close" class="photo-close" type="button" aria-label="关闭拍照识别">×</button></div>
           <input type="file" id="photo-camera" accept="image/*" capture="environment" hidden><input type="file" id="photo-gallery" accept="image/*" hidden>
